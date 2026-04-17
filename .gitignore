@@ -1,0 +1,105 @@
+# Node modules
+node_modules/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# dotenv environment variables
+.env
+.env.local
+.env.*.local
+
+# Build output
+dist/
+build/
+.next/
+out/
+
+# Cache
+.cache/
+.npm/
+.yarn/
+.pnpm-store/
+
+# OS system files
+.DS_Store
+Thumbs.db
+
+# Editor folders
+.vscode/
+.idea/
+
+# Generated files
+*.log
+*.pid
+*.seed
+*.tgz
+*.lrf
+
+# GIS data files (large, generated)
+*.geojson
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.qmd
+*.zip
+*.tif
+*.tiff
+*.lrf
+
+# Additional data files
+*.json
+*.sqlite3
+*.db
+*.csv
+*.xlsx
+*.xls
+*.parquet
+*.feather
+*.pkl
+*.pickle
+*.h5
+*.hdf5
+
+# Optional lock files (if you prefer not to track)
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Environment files (keep templates)
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Local databases and vector stores
+concept_practice/zoning_agent/src/chroma_db/
+
+
+# Python caches and virtual envs
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
+myvenv/
+
+# Large GIS data for environment agent (kept local only)
+backend/agent/environment_agent/data/
+frontend/public/parcels_env_risk_clipped.geojson
+# OS/editor junk
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+<<<<<<< HEAD
+.bin
+*.bin
+=======
+
+>>>>>>> 1570a1e4e7bcfbb64012f332f22572dfb8497af6
