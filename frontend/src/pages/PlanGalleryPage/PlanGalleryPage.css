@@ -1,0 +1,362 @@
+/**
+ * PlanGalleryPage Styles
+ * ======================
+ * Page for browsing generated land-use plans, comparing alternatives,
+ * and visualizing plan outcomes on the map.
+ */
+
+@import '../../styles/tokens.css';
+
+/* Main page container */
+.plan-gallery-page {
+  flex: 1;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  overflow-y: auto;
+  height: 100%;
+}
+
+/* Gallery header card */
+.gallery-header {
+  background-color: var(--color-bg-tertiary);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border-primary);
+  padding: var(--space-4);
+  flex: 0 0 auto;
+}
+
+.gallery-header__content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.gallery-header__title-group {
+  flex: 1;
+}
+
+.gallery-header__title {
+  font-size: var(--font-size-lg);
+  color: var(--color-text-primary);
+  margin-bottom: var(--space-1);
+}
+
+.gallery-header__description {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.gallery-header__count {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+/* Empty plans state */
+.empty-plans {
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border-primary);
+  background-color: var(--color-bg-secondary);
+  padding: var(--space-4);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+/* Plans container - constrained height */
+.plans-scroll-container {
+  padding-bottom: var(--space-1);
+  flex: 0 0 auto;
+  max-height: 35vh;
+  min-height: 120px;
+  overflow-y: auto;
+}
+
+/* Plans grid container - wraps when exceeding viewport */
+.plans-flex {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13.75rem, 1fr));
+  gap: var(--space-3);
+  max-width: 100%;
+}
+
+/* Plan card */
+.plan-card {
+  width: 13.75rem; /* 220px */
+  flex: 0 0 auto;
+  text-align: left;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border-primary);
+  background-color: var(--color-bg-secondary);
+  padding: var(--space-3);
+  transition: all var(--transition-fast);
+  cursor: pointer;
+}
+
+.plan-card:hover {
+  border-color: rgba(59, 199, 245, 0.5);
+}
+
+.plan-card--active {
+  border-color: var(--color-accent-primary);
+  background-color: rgba(79, 255, 167, 0.1);
+  box-shadow: 0 0 20px rgba(79, 255, 167, 0.2);
+}
+
+.plan-card__title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.plan-card__mix {
+  margin-top: var(--space-2);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-1);
+  font-size: 11px;
+  color: rgba(216, 226, 240, 0.8);
+}
+
+/* Main content split */
+.gallery-split-view {
+  display: flex;
+  gap: var(--space-4);
+  flex: 1 1 auto;
+  min-height: 350px;
+  max-height: calc(65vh - var(--space-4));
+  align-items: stretch;
+  overflow: hidden;
+}
+
+/* Map section */
+.map-section {
+  background-color: var(--color-bg-tertiary);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border-primary);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  flex: 2 1 0%;
+  min-width: 0;
+  min-height: 350px;
+  overflow: hidden;
+}
+
+.map-section__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.map-section__title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-accent-primary);
+}
+
+.map-section__meta {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.map-section__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Report button */
+.report-btn {
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-xs);
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(59, 199, 245, 0.4);
+  color: var(--color-accent-secondary);
+  background-color: var(--color-bg-secondary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.report-btn:hover:not(:disabled) {
+  background-color: rgba(59, 199, 245, 0.1);
+}
+
+.report-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Map wrapper */
+.map-wrapper {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 420px;
+  height: 100%;
+}
+
+/* Comparison section */
+.comparison-section {
+  background-color: var(--color-bg-tertiary);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border-primary);
+  padding: var(--space-4);
+  overflow-y: auto;
+  flex: 1 1 360px;
+  min-width: 320px;
+  max-width: 460px;
+  min-height: 420px;
+}
+
+.comparison-section__title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-accent-secondary);
+  margin-bottom: var(--space-3);
+}
+
+/* Overlay controls */
+.overlay-controls {
+  margin-bottom: var(--space-4);
+}
+
+.overlay-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border-primary);
+  background-color: var(--color-bg-secondary);
+  cursor: pointer;
+}
+
+.overlay-toggle__content {
+  flex: 1;
+}
+
+.overlay-toggle__title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.overlay-toggle__description {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+  margin-top: var(--space-0\.5);
+}
+
+.overlay-toggle__checkbox {
+  accent-color: var(--color-accent-primary);
+}
+
+/* Overlay layers list */
+.overlay-layers {
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border-primary);
+  background-color: var(--color-bg-secondary);
+  padding: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.overlay-layers__title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-accent-primary);
+  font-weight: var(--font-weight-semibold);
+  margin-bottom: var(--space-2);
+}
+
+.overlay-layer-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--font-size-xs);
+  color: rgba(216, 226, 240, 0.85);
+  cursor: pointer;
+  padding: var(--space-1) 0;
+}
+
+.overlay-layer-item__checkbox {
+  accent-color: var(--color-accent-primary);
+}
+
+/* Comparison cards */
+.comparison-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.comparison-card {
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border-primary);
+  padding: var(--space-3);
+}
+
+.comparison-card--active {
+  border-color: var(--color-accent-primary);
+  background-color: rgba(79, 255, 167, 0.1);
+}
+
+.comparison-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+.comparison-card__title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.comparison-card__title:hover {
+  color: var(--color-accent-primary);
+}
+
+/* Mix breakdown */
+.mix-breakdown {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-4);
+  font-size: 11px;
+  color: rgba(216, 226, 240, 0.8);
+  margin-bottom: var(--space-2);
+}
+
+.mix-breakdown__value {
+  text-align: right;
+}
+
+/* Objective score */
+.objective-score {
+  font-size: 11px;
+  color: var(--color-accent-secondary);
+  margin-bottom: var(--space-1);
+}
+
+/* Objectives list */
+.objectives-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.objective-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--color-text-tertiary);
+}

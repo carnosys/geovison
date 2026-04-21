@@ -1,0 +1,32 @@
+/**
+ * RegisterPage Styles
+ * =====================
+ * User registration page matching the GeoVision theme.
+ * Uses the same design tokens and visual style as LoginPage.
+ */
+
+@import '../../styles/tokens.css';
+@import '../LoginPage/LoginPage.css';
+
+/* Additional register-specific styles */
+.register-password-hint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+  margin-top: var(--space-1);
+}
+
+.register-terms {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  text-align: center;
+  margin-top: var(--space-4);
+}
+
+.register-terms-link {
+  color: var(--color-accent-primary);
+  text-decoration: none;
+}
+
+.register-terms-link:hover {
+  text-decoration: underline;
+}

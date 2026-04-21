@@ -1,0 +1,151 @@
+"""Objective functions for NSGA-II land-use optimization."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+import logging
+
+from .types import Chromosome, ObjectiveFunction, OptimizationContext
+
+logger = logging.getLogger(__name__)
+
+_DEFAULT_GREEN_TARGET  = 0.30
+_BUILT_USE_LABELS      = frozenset({"residential", "commercial", "industrial", "mixed"})
+
+
+# ------------------------------------------------------------------
+# Core objectives
+# ------------------------------------------------------------------
+
+def zoning_violation_penalty(
+    chromosome: Chromosome,
+    context: OptimizationContext,
+) -> float:
+    """Minimize assignment choices that violate parcel-level allowed uses."""
+    if not context.parcels:
+        return 0.0
+    violations = sum(
+        1
+        for gene, parcel in zip(chromosome, context.parcels)
+        if parcel.allowed_use_codes and gene not in parcel.allowed_use_codes
+    )
+    return float(violations)
+
+
+def make_green_area_deviation(target_fraction: float = _DEFAULT_GREEN_TARGET) -> ObjectiveFunction:
+    """
+    Create an objective that penalizes deviation from a target green-area fraction.
+
+    The target is configurable via `target_fraction` (default 0.30 = 30 %).
+    Returns a named function so the API `objective_names` field shows a meaningful
+    label instead of the generic closure name.
+
+    Replaces the original `mean_suitability_loss` which:
+      - used a misleading name (it measured green area, not suitability loss)
+      - hardcoded 0.30 at module level with no way to override
+      - used a shared global log counter (thread-unsafe across concurrent requests)
+    """
+    _target = float(target_fraction)
+
+    def green_area_deviation(chromosome: Chromosome, context: OptimizationContext) -> float:
+        if not context.parcels:
+            return 0.0
+        try:
+            green_code = context.land_use_labels.index("green")
+        except ValueError:
+            return 0.0
+
+        total_area = sum(max(p.area_m2, 0.0) for p in context.parcels)
+        if total_area <= 0.0:
+            return abs(_target)
+
+        green_area = sum(
+            max(p.area_m2, 0.0)
+            for gene, p in zip(chromosome, context.parcels)
+            if gene == green_code
+        )
+        return abs(green_area / total_area - _target)
+
+    green_area_deviation.__name__ = "green_area_deviation"
+    return green_area_deviation
+
+
+def environmental_risk_exposure(
+    chromosome: Chromosome,
+    context: OptimizationContext,
+) -> float:
+    """Minimize area-weighted environmental risk assigned to built uses."""
+    if not context.parcels:
+        return 0.0
+
+    built_codes = {
+        idx for idx, label in enumerate(context.land_use_labels)
+        if label in _BUILT_USE_LABELS
+    } or {
+        idx for idx, label in enumerate(context.land_use_labels)
+        if label != "green"
+    }
+
+    return sum(
+        p.risk_score_norm * max(p.area_m2, 0.0)
+        for gene, p in zip(chromosome, context.parcels)
+        if gene in built_codes
+    )
+
+
+def fragmentation_penalty(
+    chromosome: Chromosome,
+    context: OptimizationContext,
+) -> float:
+    """Minimize land-use fragmentation using parcel adjacency edges."""
+    if not context.adjacency:
+        return 0.0
+    boundary_changes = sum(
+        1
+        for left_idx, neighbors in context.adjacency.items()
+        if 0 <= left_idx < len(chromosome)
+        for right_idx in neighbors
+        if right_idx > left_idx and 0 <= right_idx < len(chromosome)
+        and chromosome[left_idx] != chromosome[right_idx]
+    )
+    return float(boundary_changes)
+
+
+def make_land_use_balance_penalty(target_mix: Mapping[str, float]) -> ObjectiveFunction:
+    """Create an objective that penalizes deviation from a desired land-use ratio."""
+    normalized: dict[str, float] = {
+        str(k).strip().lower(): float(v)
+        for k, v in target_mix.items()
+        if float(v) >= 0.0
+    }
+    total = sum(normalized.values())
+    if total <= 0.0:
+        raise ValueError("target_mix must contain at least one positive value")
+    normalized = {k: v / total for k, v in normalized.items()}
+
+    def land_use_balance_penalty(chromosome: Chromosome, context: OptimizationContext) -> float:
+        if not chromosome:
+            return 0.0
+        counts: dict[str, int] = {label: 0 for label in context.land_use_labels}
+        for gene in chromosome:
+            if 0 <= gene < len(context.land_use_labels):
+                counts[context.land_use_labels[gene]] += 1
+        scale       = float(len(chromosome))
+        current_mix = {label: count / scale for label, count in counts.items()}
+        return sum(
+            abs(current_mix.get(label, 0.0) - normalized.get(label, 0.0))
+            for label in context.land_use_labels
+        )
+
+    land_use_balance_penalty.__name__ = "land_use_balance_penalty"
+    return land_use_balance_penalty
+
+
+def default_objectives() -> tuple[ObjectiveFunction, ...]:
+    """Default objective set: violation, green deviation, risk exposure, fragmentation."""
+    return (
+        zoning_violation_penalty,
+        make_green_area_deviation(_DEFAULT_GREEN_TARGET),
+        environmental_risk_exposure,
+        fragmentation_penalty,
+    )

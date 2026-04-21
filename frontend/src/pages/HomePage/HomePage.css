@@ -1,0 +1,62 @@
+/**
+ * HomePage Styles
+ * ===============
+ * Main dashboard page with parcel selection, map visualization,
+ * and spatial planning controls.
+ */
+
+@import '../../styles/tokens.css';
+
+/* Main page container */
+.home-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* Three-column layout wrapper */
+.home-page__layout {
+  flex: 1;
+  display: flex;
+  gap: var(--space-4);
+  height: 100%;
+}
+
+/* Main content area (center) */
+.main-content {
+  flex: 1;
+  background-color: var(--color-bg-tertiary);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border-primary);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 1;
+}
+
+.main-content__header {
+  flex-shrink: 0;
+  margin-bottom: var(--space-1);
+}
+
+.main-content__title {
+  font-size: var(--font-size-lg);
+  color: var(--color-text-primary);
+  margin-bottom: var(--space-1);
+}
+
+.main-content__description {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-4);
+}
+
+/* Map wrapper */
+.map-wrapper {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
