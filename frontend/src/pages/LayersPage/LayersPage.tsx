@@ -10,6 +10,7 @@
 import { useState } from 'react';
 import { DashboardLayout } from '../../layouts/DashboardLayout/DashboardLayout';
 import { ParcelMap } from '../../components/map/ParcelMap';
+import { DeckGLMap } from '../../components/map/DeckGLMap/DeckGLMap';
 import { Metrics, LandUseZone } from '../../types';
 import { ZoningChatPanel } from '../../components/chat/ZoningChatPanel/ZoningChatPanel';
 import { ParcelInfoSidebar } from '../../components/sidebar/ParcelInfoSidebar/ParcelInfoSidebar';
@@ -39,6 +40,7 @@ export function LayersPage({
   const [selectedParcelApn, setSelectedParcelApn] = useState<string | null>(null);
   const [selectedParcelProps, setSelectedParcelProps] = useState<any | null>(null);
   const [autoQueryTrigger, setAutoQueryTrigger] = useState<number>(0);
+  const [use3D, setUse3D] = useState(false);
 
   return (
     <DashboardLayout
@@ -65,34 +67,62 @@ export function LayersPage({
                   <span className="layers-panel__title-dot layers-panel__title-dot--green" />
                   Parcel Map
                 </h2>
+                <button
+                  onClick={() => setUse3D(!use3D)}
+                  className="px-3 py-1.5 bg-[#0B1E39]/80 border border-[#4FFFA7]/40 rounded text-xs text-[#4FFFA7] hover:bg-[#4FFFA7]/10 transition-colors"
+                >
+                  {use3D ? '🗺️ 2D' : '🧊 3D'}
+                </button>
               </div>
               <div className="layers-panel__content">
-                <ParcelMap
-                  geoJsonUrl="/parcels_unified.geojson"
-                  fallbackGeoJsonUrl="/parcels_env_risk_clipped.geojson"
-                  scoresById={new Map()}
-                  colorMode="environmental_risk"
-                  selectedParcelIds={selectedParcelApn ? [selectedParcelApn] : []}
-                  onlyWithZoning={true}
-                  zoningProperty="ZONING_CODE"
-                  zoningExcludeValues={['', 'UNKNOWN', null, undefined]}
-                  onParcelSelect={(apn, props) => {
-                    setSelectedParcelApn(apn);
-                    setSelectedParcelProps(props);
+                {use3D ? (
+                  <DeckGLMap
+                    geoJsonUrl="/parcels_env_risk_clipped.geojson"
+                    scoresById={new Map()}
+                    colorMode="environmental_risk"
+                    selectedParcelIds={selectedParcelApn ? [selectedParcelApn] : []}
+                    onParcelSelect={(apn, props) => {
+                      setSelectedParcelApn(apn);
+                      setSelectedParcelProps(props);
 
-                    if (settings.regulatoryGuidance.showParcelTagNotifications) {
-                      toast.success(`Parcel ${apn} tagged`, {
-                        description: 'Regulatory guidance available in chat',
-                        duration: 2000,
-                      });
-                    }
+                      if (settings.regulatoryGuidance.showParcelTagNotifications) {
+                        toast.success(`Parcel ${apn} tagged`, {
+                          description: 'Regulatory guidance available in chat',
+                          duration: 2000,
+                        });
+                      }
 
-                    if (settings.regulatoryGuidance.autoFetchParcelGuidance) {
-                      // Trigger auto-query in ZoningChatPanel
-                      setAutoQueryTrigger((prev) => prev + 1);
-                    }
-                  }}
-                />
+                      if (settings.regulatoryGuidance.autoFetchParcelGuidance) {
+                        setAutoQueryTrigger((prev) => prev + 1);
+                      }
+                    }}
+                  />
+                ) : (
+                  <ParcelMap
+                    geoJsonUrl="/parcels_env_risk_clipped.geojson"
+                    scoresById={new Map()}
+                    colorMode="environmental_risk"
+                    selectedParcelIds={selectedParcelApn ? [selectedParcelApn] : []}
+                    onlyWithZoning={true}
+                    zoningProperty="ZONING_CODE"
+                    zoningExcludeValues={['', 'UNKNOWN', null, undefined]}
+                    onParcelSelect={(apn, props) => {
+                      setSelectedParcelApn(apn);
+                      setSelectedParcelProps(props);
+
+                      if (settings.regulatoryGuidance.showParcelTagNotifications) {
+                        toast.success(`Parcel ${apn} tagged`, {
+                          description: 'Regulatory guidance available in chat',
+                          duration: 2000,
+                        });
+                      }
+
+                      if (settings.regulatoryGuidance.autoFetchParcelGuidance) {
+                        setAutoQueryTrigger((prev) => prev + 1);
+                      }
+                    }}
+                  />
+                )}
               </div>
             </section>
 

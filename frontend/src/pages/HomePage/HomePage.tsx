@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DashboardLayout } from '../../layouts/DashboardLayout/DashboardLayout';
 import { ParcelMap } from '../../components/map/ParcelMap';
+import { DeckGLMap } from '../../components/map/DeckGLMap/DeckGLMap';
 import { ParcelInfoSidebar } from '../../components/sidebar/ParcelInfoSidebar/ParcelInfoSidebar';
 import { SpatialPlannerSidebar } from '../../components/sidebar/SpatialPlannerSidebar/SpatialPlannerSidebar';
 import {
@@ -121,6 +122,9 @@ export function HomePage({
   // State for suitability scores and color mode
   const [suitabilityScores] = useState<Map<string, ParcelSuitabilityScores>>(new Map());
   const [colorMode] = useState<ColorMode>('environmental_risk');
+
+  // Map view mode toggle (2D Leaflet vs 3D DeckGL)
+  const [use3DMap, setUse3DMap] = useState<boolean>(true);
 
   // Land use plan state
   const [landUsePlan, setLandUsePlan] = useState<Map<string, LandUseAssignment>>(new Map());
@@ -624,15 +628,55 @@ export function HomePage({
           {/* Main Content - Map */}
           <main className="main-content">
             <header className="main-content__header">
-              <h1 className="main-content__title">Parcel Selection</h1>
-              <p className="main-content__description">
-                Click parcels to select or deselect. You can also right-click and drag to select
-                multiple parcels at once.
-              </p>
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="main-content__title">Parcel Selection</h1>
+                  <p className="main-content__description">
+                    Click parcels to select or deselect. You can also right-click and drag to select
+                    multiple parcels at once.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setUse3DMap(!use3DMap)}
+                  className="px-4 py-2 bg-[#0B1E39]/80 border border-[#4FFFA7]/40 rounded-lg text-sm text-[#4FFFA7] hover:bg-[#4FFFA7]/10 transition-colors flex items-center gap-2"
+                >
+                  {use3DMap ? '🗺️ Switch to 2D' : '🧊 Switch to 3D'}
+                </button>
+              </div>
             </header>
 
             <div className="map-wrapper map-container">
-              <ParcelMap
+              {use3DMap ? (
+                <DeckGLMap
+                  geoJsonUrl="/parcels_env_risk_clipped.geojson"
+                  scoresById={suitabilityScores}
+                  colorMode={colorMode as any}
+                  selectedParcelIds={selectedParcels}
+                  onParcelSelect={(apn, props) => {
+                    const alreadySelected = selectedParcels.includes(apn);
+                    if (alreadySelected) {
+                      onParcelSelection(selectedParcels.filter((id) => id !== apn));
+                      setSelectedFeatureById((prev) => {
+                        const next = new Map(prev);
+                        next.delete(apn);
+                        return next;
+                      });
+                      if (selectedParcelApn === apn) {
+                        setSelectedParcelApn(null);
+                        setSelectedParcelProps(null);
+                      }
+                      return;
+                    }
+                    setSelectedParcelApn(apn);
+                    setSelectedParcelProps(props);
+                    onParcelSelection([...selectedParcels, apn]);
+                  }}
+                  landUsePlanByParcel={landUsePlan}
+                  onFeaturesLoaded={setAllMapFeatures}
+                  autoFitToData={true}
+                />
+              ) : (
+                <ParcelMap
                 geoJsonUrl="/parcels_env_risk_clipped.geojson"
                 scoresById={suitabilityScores}
                 colorMode={colorMode as any}
@@ -716,6 +760,7 @@ export function HomePage({
                 autoFitToData={true}
                 lockViewportToData={true}
               />
+              )}
             </div>
           </main>
 

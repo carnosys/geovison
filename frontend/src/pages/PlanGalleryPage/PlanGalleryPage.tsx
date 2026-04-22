@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DashboardLayout } from '../../layouts/DashboardLayout/DashboardLayout';
 import { ParcelMap } from '../../components/map/ParcelMap';
+import { DeckGLMap } from '../../components/map/DeckGLMap/DeckGLMap';
 import { SpatialMapLegend } from '../../components/map';
 import type {
   LandUseAssignment,
@@ -75,6 +76,13 @@ const EMPTY_REFERENCE_LAYER_VISIBILITY: ReferenceMapLayerVisibility = {
   zoning_unincorporated: false,
   general_plan_land_use_sd: false,
 };
+
+// Simple 3D toggle hook
+function use3DMapToggle() {
+  const [use3D, setUse3D] = useState(false);
+  const toggle = () => setUse3D((v) => !v);
+  return { use3D, toggle };
+}
 
 const LAND_USE_TERM_META: Record<LandUseAssignment, { label: string; description: string }> = {
   residential: {
@@ -233,6 +241,7 @@ export function PlanGalleryPage({
   const overlayLayerCacheRef = useRef<Map<string, any>>(new Map());
   const overlayFallbackWarningsRef = useRef<Set<string>>(new Set());
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
+  const { use3D, toggle: toggle3D } = use3DMapToggle();
 
   // Load plan overlay layers
   useEffect(() => {
@@ -559,6 +568,13 @@ export function PlanGalleryPage({
                 </span>
                 <button
                   type="button"
+                  onClick={toggle3D}
+                  className="px-3 py-1.5 bg-[#0B1E39]/80 border border-[#4FFFA7]/40 rounded text-xs text-[#4FFFA7] hover:bg-[#4FFFA7]/10 transition-colors"
+                >
+                  {use3D ? '🗺️ 2D' : '🧊 3D'}
+                </button>
+                <button
+                  type="button"
                   onClick={handleGenerateReport}
                   disabled={!selectedPlan || isGeneratingReport}
                   className="report-btn"
@@ -569,18 +585,29 @@ export function PlanGalleryPage({
               </div>
             </div>
             <div className="map-wrapper map-container">
-              <ParcelMap
-                geoJsonUrl="/parcels_env_risk_clipped.geojson"
-                scoresById={EMPTY_SCORES}
-                colorMode="land_use_plan"
-                landUsePlanByParcel={selectedPlanAssignments}
-                selectedParcelIds={Array.from(selectedPlanAssignments.keys())}
-                showPlanOverlays={showPlanOverlays}
-                planOverlayLayers={planOverlayLayers}
-                onTotalParcelsCount={setTotalParcels}
-                autoFitToData={true}
-                lockViewportToData={true}
-              />
+              {use3D ? (
+                <DeckGLMap
+                  geoJsonUrl="/parcels_env_risk_clipped.geojson"
+                  scoresById={EMPTY_SCORES}
+                  colorMode="land_use_plan"
+                  landUsePlanByParcel={selectedPlanAssignments}
+                  selectedParcelIds={Array.from(selectedPlanAssignments.keys())}
+                  autoFitToData={true}
+                />
+              ) : (
+                <ParcelMap
+                  geoJsonUrl="/parcels_env_risk_clipped.geojson"
+                  scoresById={EMPTY_SCORES}
+                  colorMode="land_use_plan"
+                  landUsePlanByParcel={selectedPlanAssignments}
+                  selectedParcelIds={Array.from(selectedPlanAssignments.keys())}
+                  showPlanOverlays={showPlanOverlays}
+                  planOverlayLayers={planOverlayLayers}
+                  onTotalParcelsCount={setTotalParcels}
+                  autoFitToData={true}
+                  lockViewportToData={true}
+                />
+              )}
               <SpatialMapLegend
                 colorMode="land_use_plan"
                 showPlanOverlays={showPlanOverlays}
