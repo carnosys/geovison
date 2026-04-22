@@ -29,6 +29,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
+from shapely.geometry import shape as shapely_shape
+from shapely.errors import ShapelyError
 
 try:
     from dotenv import load_dotenv
@@ -60,6 +65,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="GeoVision Backend", version="0.1.0", lifespan=lifespan)
+
+# Rate limiter — keyed by IP address
+limiter = Limiter(key_func=get_remote_address)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 # Add CORS middleware to allow frontend requests.
 # Production deployments should set CORS_ORIGINS explicitly.
@@ -196,6 +206,21 @@ class GeoJSONFeature(BaseModel):
     geometry: Optional[Dict[str, Any]] = None
     properties: Optional[Dict[str, Any]] = None
     id: Optional[Any] = None
+
+    @model_validator(mode="after")
+    def validate_geometry(self) -> "GeoJSONFeature":
+        if self.geometry is None:
+            return self
+        try:
+            geom = shapely_shape(self.geometry)
+        except (ShapelyError, ValueError, TypeError) as exc:
+            raise ValueError(f"Invalid GeoJSON geometry: {exc}") from exc
+        if not geom.is_valid:
+            raise ValueError(
+                f"GeoJSON geometry is topologically invalid (self-intersecting or degenerate). "
+                f"Reason: {geom.explain_validity()}"
+            )
+        return self
 
 
 def _parcels_as_dicts(parcels: List[GeoJSONFeature]) -> List[Dict[str, Any]]:
@@ -387,7 +412,8 @@ def health_check() -> dict:
 
 @app.post("/predict_suitability", tags=["suitability"])
 @app.post("/api/predict_suitability", tags=["suitability"], include_in_schema=False)
-def predict_suitability(request: ParcelRequest) -> dict:
+@limiter.limit("60/minute")
+def predict_suitability(request: Request, body: ParcelRequest) -> dict:
     """
     Predict land-use suitability scores for parcels based on environmental risk.
     
@@ -447,12 +473,12 @@ def predict_suitability(request: ParcelRequest) -> dict:
       }
     """
     try:
-        # Step 1: Accept parcels (already in request.parcels)
-        if not request.parcels:
+        # Step 1: Accept parcels (already in body.parcels)
+        if not body.parcels:
             raise HTTPException(status_code=400, detail="No parcels provided")
 
-        logging.info("Received %d parcels for prediction", len(request.parcels))
-        parcel_dicts = _parcels_as_dicts(request.parcels)
+        logging.info("Received %d parcels for prediction", len(body.parcels))
+        parcel_dicts = _parcels_as_dicts(body.parcels)
 
         features_df = attach_features(parcel_dicts)
         
@@ -615,7 +641,8 @@ def _init_rag() -> None:
 
 @app.post("/rag/zoning/ask", tags=["rag", "zoning"])
 @app.post("/api/rag/zoning/ask", tags=["rag", "zoning"], include_in_schema=False)
-def zoning_rag_ask(req: ZoningRagRequest) -> Dict[str, Any]:
+@limiter.limit("20/minute")
+def zoning_rag_ask(request: Request, req: ZoningRagRequest) -> Dict[str, Any]:
     """
     Zoning RAG endpoint with persistent Chroma and session-scoped parcel context.
 
@@ -726,7 +753,8 @@ def spatial_generate(request: SpatialGenerateRequest) -> Dict[str, Any]:
 
 @app.post("/spatial/optimize", tags=["spatial"])
 @app.post("/api/spatial/optimize", tags=["spatial"], include_in_schema=False)
-def spatial_optimize(request: SpatialOptimizeRequest) -> Dict[str, Any]:
+@limiter.limit("10/minute")
+def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str, Any]:
     """
     Run Spatial Agent NSGA-II optimization and return top-k generated plans.
 
@@ -750,10 +778,10 @@ def spatial_optimize(request: SpatialOptimizeRequest) -> Dict[str, Any]:
     try:
         started_at = time.perf_counter()
         request_id = uuid.uuid4().hex[:8]
-        if not request.parcels:
+        if not body.parcels:
             raise HTTPException(status_code=400, detail="No parcels provided")
 
-        parcel_count = len(request.parcels)
+        parcel_count = len(body.parcels)
         warnings: List[str] = []
         debug_timeline: List[Dict[str, Any]] = []
 
@@ -773,7 +801,7 @@ def spatial_optimize(request: SpatialOptimizeRequest) -> Dict[str, Any]:
             }
             debug_timeline.append(entry)
 
-            if request.debug:
+            if body.debug:
                 details: List[str] = [f"stage={stage}", f"elapsed={elapsed_seconds:.2f}s"]
                 for key in (
                     "generation",
@@ -803,11 +831,11 @@ def spatial_optimize(request: SpatialOptimizeRequest) -> Dict[str, Any]:
             }
         )
 
-        effective_population_size = request.population_size
-        effective_generations = request.generations
-        effective_include_adjacency = request.include_adjacency
+        effective_population_size = body.population_size
+        effective_generations = body.generations
+        effective_include_adjacency = body.include_adjacency
 
-        if request.interactive_mode:
+        if body.interactive_mode:
             if parcel_count <= 20:
                 ui_cap_population = 24
                 ui_cap_generations = 12
@@ -873,9 +901,9 @@ def spatial_optimize(request: SpatialOptimizeRequest) -> Dict[str, Any]:
         objectives = list(default_objectives())
         normalized_target_mix: Dict[str, float] = {}
 
-        if request.target_mix:
+        if body.target_mix:
             cleaned_mix: Dict[str, float] = {}
-            for key, value in request.target_mix.items():
+            for key, value in body.target_mix.items():
                 label = str(key).strip().lower()
                 try:
                     numeric_value = float(value)
@@ -896,18 +924,18 @@ def spatial_optimize(request: SpatialOptimizeRequest) -> Dict[str, Any]:
                 nsga2=NSGA2Config(
                     population_size=effective_population_size,
                     generations=effective_generations,
-                    num_output_plans=request.num_output_plans,
+                    num_output_plans=body.num_output_plans,
                 )
             ),
             objective_functions=tuple(objectives),
         )
 
         result = optimizer.optimize_geojson_features(
-            features=_parcels_as_dicts(request.parcels),
+            features=_parcels_as_dicts(body.parcels),
             include_adjacency=effective_include_adjacency,
-            adjacency_predicate=request.adjacency_predicate,
+            adjacency_predicate=body.adjacency_predicate,
             progress_callback=progress_logger,
-            progress_every_generations=request.progress_every_generations,
+            progress_every_generations=body.progress_every_generations,
         )
 
         plans_payload: List[Dict[str, Any]] = []
@@ -963,17 +991,17 @@ def spatial_optimize(request: SpatialOptimizeRequest) -> Dict[str, Any]:
             "objective_names": list(result.objective_names),
             "plans": plans_payload,
             "settings": {
-                "num_output_plans": request.num_output_plans,
+                "num_output_plans": body.num_output_plans,
                 "population_size": effective_population_size,
                 "generations": effective_generations,
                 "include_adjacency": effective_include_adjacency,
-                "adjacency_predicate": request.adjacency_predicate,
+                "adjacency_predicate": body.adjacency_predicate,
                 "target_mix": normalized_target_mix,
                 "elapsed_seconds": elapsed_seconds,
                 "request_id": request_id,
             },
             "warnings": warnings,
-            "debug_timeline": debug_timeline if request.debug else [],
+            "debug_timeline": debug_timeline if body.debug else [],
         }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

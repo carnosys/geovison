@@ -41,41 +41,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Check for stored token on mount
+  // Restore session from localStorage immediately — no network wait before render
   useEffect(() => {
     const token = localStorage.getItem('access_token');
     const storedUser = localStorage.getItem('user');
-    
+
     if (token && storedUser) {
       try {
-        setUser(JSON.parse(storedUser));
-        validateToken(token);
+        const parsed: User = JSON.parse(storedUser);
+        setUser(parsed);  // optimistic — show page immediately
       } catch {
-        // Invalid stored data, clear it
         localStorage.removeItem('access_token');
         localStorage.removeItem('user');
       }
     }
+
+    // Loading done — page renders now regardless of token state
     setIsLoading(false);
+
+    // Background validation: silently log out if token is expired/invalid
+    if (token) {
+      validateToken(token).then((valid) => {
+        if (!valid) setUser(null);
+      }).catch(() => {
+        // Network error — keep the optimistic session
+      });
+    }
   }, []);
 
-  /** Validate token with backend */
-  const validateToken = async (token: string) => {
+  /** Validate token with backend — returns true if valid */
+  const validateToken = async (token: string): Promise<boolean> => {
     try {
       const response = await fetch(`${API_BASE_URL}/auth/me`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        headers: { 'Authorization': `Bearer ${token}` }
       });
-      
       if (!response.ok) {
-        // Token invalid, clear storage
         localStorage.removeItem('access_token');
         localStorage.removeItem('user');
-        setUser(null);
+        return false;
       }
-    } catch (error) {
-      console.error('Token validation error:', error);
+      return true;
+    } catch {
+      // Backend unreachable — treat stored session as valid to avoid locking out offline users
+      return true;
     }
   };
 

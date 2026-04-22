@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import DeckGL from '@deck.gl/react';
-import { PolygonLayer, ScatterplotLayer } from '@deck.gl/layers';
-import { TerrainLayer } from '@deck.gl/geo-layers';
-import { LightingEffect, AmbientLight, DirectionalLight } from '@deck.gl/core';
+import { PolygonLayer, BitmapLayer } from '@deck.gl/layers';
+import { TileLayer } from '@deck.gl/geo-layers';
 import type { MapViewState } from '@deck.gl/core';
 import type { LandUseAssignment, ParcelSuitabilityScores } from '../../../types';
 import { Loader2 } from 'lucide-react';
@@ -192,9 +191,7 @@ export function DeckGLMap({
     bearing: 0,
   });
   const [hoveredParcelId, setHoveredParcelId] = useState<string | null>(null);
-  const deckRef = useRef<any>(null);
-
-  const selectedIdSet = useMemo(() => new Set(selectedParcelIds), [selectedParcelIds]);
+  void hoveredParcelId;
 
   useEffect(() => {
     let cancelled = false;
@@ -294,29 +291,20 @@ export function DeckGLMap({
     };
   }, [geoJsonUrl, fallbackGeoJsonUrl, onFeaturesLoaded, autoFitToData]);
 
+  // Base polygon data — does NOT depend on hover state to avoid per-hover recompute
   const parcelPolygons = useMemo(() => {
-    if (!data?.features) {
-      console.log('[DeckGL] No data features');
-      return [];
-    }
+    if (!data?.features) return [];
 
-    console.log('[DeckGL] Processing', data.features.length, 'features');
-    
-    const processed = data.features.map((feature: any, index: number) => {
+    return data.features.map((feature: any, index: number) => {
       const apn = getParcelId(feature);
       const props = feature.properties || {};
       const coords = polygonToCoordinates(feature.geometry);
-      
-      if (coords.length < 3) {
-        if (index < 3) {
-          console.log('[DeckGL] Feature', index, 'has insufficient coords:', coords.length, 'geometry:', feature.geometry?.type);
-        }
-        return null;
-      }
+      if (coords.length < 3) return null;
 
-      let color: [number, number, number, number] = [71, 85, 105, 180];
-      let height = props.building_height || props.elevation || Math.random() * 50 + 10;
-      
+      let color: [number, number, number, number] = [71, 85, 105, 200];
+      // Deterministic height based on index — no Math.random() to avoid memo churn
+      let height = props.building_height || props.elevation || 10 + (index % 40);
+
       if (colorMode === 'environmental_risk') {
         const scores = scoresById.get(apn);
         let score = 0;
@@ -333,151 +321,88 @@ export function DeckGLMap({
         const assignment = landUsePlanByParcel.get(apn);
         if (assignment) {
           color = getLandUseColor(assignment);
-          height = 40 + Math.random() * 60;
+          height = 40 + (index % 60);
         } else {
           color = [71, 85, 105, 100];
           height = 10;
         }
       }
 
-      const isSelected = selectedIdSet.has(apn);
-      const isHovered = hoveredParcelId === apn;
-
-      return {
-        polygon: coords,
-        properties: props,
-        apn,
-        index,
-        color,
-        height,
-        isSelected,
-        isHovered,
-      };
+      return { polygon: coords, properties: props, apn, index, color, height };
     }).filter(Boolean);
-    
-    console.log('[DeckGL] Processed', processed.length, 'valid polygons');
-    return processed;
-  }, [data, scoresById, colorMode, landUsePlanByParcel, selectedIdSet, hoveredParcelId]);
-
-  // Set up lighting effects for better 3D appearance
-  const effects = useMemo(() => {
-    const ambientLight = new AmbientLight({
-      color: [255, 255, 255],
-      intensity: 1.2,
-    });
-    
-    const directionalLight = new DirectionalLight({
-      color: [255, 255, 255],
-      intensity: 2.0,
-      direction: [1, 1, -1],
-    });
-    
-    const lightingEffect = new LightingEffect({
-      ambientLight,
-      directionalLight,
-    });
-    
-    return [lightingEffect];
-  }, []);
+  }, [data, scoresById, colorMode, landUsePlanByParcel]);
 
   const layers = useMemo(() => {
-    if (parcelPolygons.length === 0) {
-      console.log('[DeckGL] No polygons to render');
-      return [];
-    }
+    // OSM base map — free, no token required
+    const osmTiles = new TileLayer({
+      id: 'osm-base',
+      data: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      minZoom: 0,
+      maxZoom: 19,
+      tileSize: 256,
+      renderSubLayers: (props: any) => {
+        const { boundingBox } = props.tile;
+        return new BitmapLayer(props, {
+          data: undefined,
+          image: props.data,
+          bounds: [
+            boundingBox[0][0], boundingBox[0][1],
+            boundingBox[1][0], boundingBox[1][1],
+          ],
+        });
+      },
+    });
 
-    console.log('[DeckGL] Rendering', parcelPolygons.length, 'polygons');
+    if (parcelPolygons.length === 0) return [osmTiles];
 
-    // Filter selected parcels for the glow effect
-    const selectedParcels = parcelPolygons.filter((p: any) => p.isSelected);
+    const selectedIdSetLocal = new Set(selectedParcelIds);
 
-    return [
-      // Glow layer - renders a larger, semi-transparent base under selected parcels
-      new PolygonLayer({
-        id: 'selected-parcels-glow',
-        data: selectedParcels,
-        pickable: false,
-        extruded: true,
-        wireframe: false,
-        filled: true,
-        getPolygon: (d: any) => d.polygon,
-        getElevation: 5, // Low height base glow
-        elevationScale: 1,
-        getFillColor: [79, 255, 167, 80], // Semi-transparent cyan glow
-        getLineColor: [79, 255, 167, 200],
-        getLineWidth: 3,
-        lineWidthMinPixels: 2,
-        material: {
-          ambient: 1.0,
-          diffuse: 0.5,
-          shininess: 128,
-        },
-        parameters: {
-          depthTest: false, // Draw on top
-          blend: true,
-        },
-      }),
-      // Main parcel layer
-      new PolygonLayer({
-        id: 'parcels-3d',
-        data: parcelPolygons,
-        pickable: true,
-        extruded: true,
-        wireframe: false,
-        filled: true,
-        getPolygon: (d: any) => d.polygon,
-        // Selected parcels are taller to pop out visually
-        getElevation: (d: any) => d.isSelected ? d.height * 1.5 : d.height,
-        elevationScale: 8,
-        // Bright cyan glow color for selected parcels
-        getFillColor: (d: any) => d.isSelected 
-          ? [79, 255, 167, 240]  // Bright cyan-green for selected
-          : d.color,
-        // White border for selected, green for hover, subtle for normal
-        getLineColor: (d: any) => d.isSelected 
-          ? [255, 255, 255, 255]  // Bright white border
-          : d.isHovered 
-            ? [79, 255, 167, 255] 
-            : [100, 116, 139, 100],
-        // Much thicker border for selected parcels
-        getLineWidth: (d: any) => d.isSelected ? 8 : d.isHovered ? 3 : 0.5,
-        lineWidthMinPixels: 1,
-        lineWidthMaxPixels: 12,
-        material: {
-          ambient: 0.8,
-          diffuse: 0.9,
-          shininess: 64,
-          specularColor: [255, 255, 255],
-        },
-        getElevationScale: 1,
-        transitions: {
-          getFillColor: 400,
-          getElevation: 500,
-          getLineColor: 300,
-          getLineWidth: 200,
-        },
-        parameters: {
-          depthTest: true,
-          blend: true,
-        },
-        autoHighlight: true,
-        highlightColor: [79, 255, 167, 150],
-        onHover: (info: any) => {
-          if (info.object) {
-            setHoveredParcelId(info.object.apn);
-          } else {
-            setHoveredParcelId(null);
-          }
-        },
-        onClick: (info: any) => {
-          if (info.object && onParcelSelect) {
-            const { apn, properties } = info.object;
-            onParcelSelect(apn, properties, { properties, geometry: { coordinates: [info.object.polygon] } });
-          }
-        },
-      }),
-    ];
-  }, [parcelPolygons, onParcelSelect]);
+    const parcelLayer = new PolygonLayer({
+      id: 'parcels-3d',
+      data: parcelPolygons,
+      pickable: true,
+      extruded: true,
+      wireframe: false,
+      filled: true,
+      stroked: true,
+      getPolygon: (d: any) => d.polygon,
+      getElevation: (d: any) => selectedIdSetLocal.has(d.apn) ? d.height * 1.5 : d.height,
+      elevationScale: 8,
+      getFillColor: (d: any) => selectedIdSetLocal.has(d.apn) ? [113, 112, 255, 240] : d.color,
+      // Visible white border on every parcel — key fix for distinguishing parcels
+      getLineColor: (d: any) => selectedIdSetLocal.has(d.apn)
+        ? [255, 255, 255, 255]
+        : [255, 255, 255, 90],
+      getLineWidth: (d: any) => selectedIdSetLocal.has(d.apn) ? 4 : 1,
+      lineWidthMinPixels: 1,
+      lineWidthMaxPixels: 6,
+      material: {
+        ambient: 0.8,
+        diffuse: 0.9,
+        shininess: 32,
+        specularColor: [255, 255, 255],
+      },
+      autoHighlight: true,
+      highlightColor: [113, 112, 255, 120],
+      updateTriggers: {
+        getFillColor: [selectedParcelIds],
+        getElevation: [selectedParcelIds],
+        getLineColor: [selectedParcelIds],
+        getLineWidth: [selectedParcelIds],
+      },
+      onHover: (info: any) => {
+        setHoveredParcelId(info.object ? info.object.apn : null);
+      },
+      onClick: (info: any) => {
+        if (info.object && onParcelSelect) {
+          const { apn, properties } = info.object;
+          onParcelSelect(apn, properties, { properties, geometry: { coordinates: [info.object.polygon] } });
+        }
+      },
+    });
+
+    return [osmTiles, parcelLayer];
+  }, [parcelPolygons, selectedParcelIds, onParcelSelect]);
 
   const handleViewStateChange = useCallback(({ viewState }: { viewState: MapViewState }) => {
     setViewState(viewState);
@@ -513,12 +438,11 @@ export function DeckGLMap({
       )}
 
       <DeckGL
-        ref={deckRef}
+
         viewState={viewState}
         onViewStateChange={handleViewStateChange}
         controller={true}
         layers={layers}
-        effects={effects}
         getTooltip={({ object }: { object?: any }) => {
           if (!object) return null;
           return {
@@ -536,8 +460,7 @@ export function DeckGLMap({
         }}
         style={{ width: '100%', height: '100%' }}
         parameters={{
-          clearColor: [8 / 255, 20 / 255, 40 / 255, 1],
-          antialias: true,
+          clearColor: [0, 0, 0, 0],
         }}
       />
 

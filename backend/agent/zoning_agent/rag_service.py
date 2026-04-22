@@ -22,9 +22,11 @@ except ImportError:
     load_dotenv = None
 
 try:
-    from openai import OpenAI
+    from google import genai as google_genai
+    from google.genai import types as genai_types
 except Exception:  # pragma: no cover
-    OpenAI = None  # type: ignore
+    google_genai = None  # type: ignore
+    genai_types = None  # type: ignore
 
 
 @dataclass
@@ -68,8 +70,8 @@ class RagService:
         self,
         persist_dir: Path,
         collection_name: str = "zoning_docs",
-        openai_model: str = "gpt-4o-mini",
-        embedding_model: str = "text-embedding-3-small",
+        gemini_model: str = "gemini-1.5-flash",
+        embedding_model: str = "models/text-embedding-004",
     ) -> None:
         if load_dotenv is not None:
             zoning_agent_dir = Path(__file__).resolve().parent
@@ -88,11 +90,12 @@ class RagService:
             settings=Settings(anonymized_telemetry=False),
         )
 
-        openai_key = os.environ.get("OPENAI_API_KEY") or os.environ.get("CHROMA_OPENAI_API_KEY")
-        if openai_key and "CHROMA_OPENAI_API_KEY" not in os.environ:
-            os.environ["CHROMA_OPENAI_API_KEY"] = openai_key
+        gemini_key = os.environ.get("GEMINI_API_KEY")
+        if not gemini_key:
+            raise RuntimeError("GEMINI_API_KEY environment variable is not set.")
 
-        self.embedding_fn = embedding_functions.OpenAIEmbeddingFunction(
+        self.embedding_fn = embedding_functions.GoogleGenaiEmbeddingFunction(
+            api_key=gemini_key,
             model_name=embedding_model,
         )
         try:
@@ -104,15 +107,11 @@ class RagService:
                 name=collection_name, embedding_function=self.embedding_fn
             )
 
-        self.openai_model = openai_model
-        if OpenAI:
-            timeout_seconds = os.getenv("OPENAI_TIMEOUT_SECONDS", "30")
-            try:
-                self._client_openai = OpenAI(timeout=float(timeout_seconds))
-            except Exception:
-                self._client_openai = OpenAI()
+        self.gemini_model = gemini_model
+        if google_genai:
+            self._gemini_client = google_genai.Client(api_key=gemini_key)
         else:
-            self._client_openai = None
+            self._gemini_client = None
 
     # -----------------------
     # Jurisdiction & Zone Detection
@@ -414,7 +413,7 @@ class RagService:
                  The last 8 turns (4 Q&A pairs) are included to stay within
                  token budget.
         """
-        if not self._client_openai:
+        if not self._gemini_client:
             lines = [f"Question: {question}"]
             if parcel_ctx:
                 lines.append("Parcel Context:")
@@ -474,19 +473,20 @@ Answer based ONLY on the provided parcel context and retrieved excerpts."""
             + "\n\nProvide a clear, accurate answer with proper citations."
         )
 
-        # Build message list: system + history (last 4 pairs) + current user turn
-        messages: List[Dict[str, str]] = [{"role": "system", "content": system}]
-        for turn in (history or [])[-8:]:          # 4 Q&A pairs = 8 messages
-            messages.append({"role": "user",      "content": turn["question"]})
-            messages.append({"role": "assistant", "content": turn["answer"]})
-        messages.append({"role": "user", "content": user_prompt})
+        # Build conversation history for Gemini
+        contents = []
+        for turn in (history or [])[-8:]:          # last 4 Q&A pairs
+            contents.append(genai_types.Content(role="user",  parts=[genai_types.Part(text=turn["question"])]))
+            contents.append(genai_types.Content(role="model", parts=[genai_types.Part(text=turn["answer"])]))
+        # Current user turn — inject system prompt inline (works across all Gemini versions)
+        contents.append(genai_types.Content(role="user", parts=[genai_types.Part(text=f"{system}\n\n{user_prompt}")]))
 
-        resp = self._client_openai.chat.completions.create(
-            model=self.openai_model,
-            messages=messages,
-            temperature=0.2,
+        resp = self._gemini_client.models.generate_content(
+            model=self.gemini_model,
+            contents=contents,
+            config=genai_types.GenerateContentConfig(temperature=0.2),
         )
-        return resp.choices[0].message.content or ""
+        return resp.text or ""
 
     # -----------------------
     # Query Construction & Filters

@@ -14,7 +14,21 @@ from database import get_db
 from schemas.auth import UserCreate, UserLogin, UserResponse, TokenPayload
 
 # JWT configuration
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "your-secret-key-change-in-production")
+_raw_secret = os.getenv("JWT_SECRET_KEY")
+_is_production = os.getenv("ENVIRONMENT", "development").lower() in ("production", "prod")
+if not _raw_secret:
+    if _is_production:
+        raise RuntimeError(
+            "JWT_SECRET_KEY environment variable is not set. "
+            "Set a strong random secret before starting in production."
+        )
+    import warnings
+    warnings.warn(
+        "JWT_SECRET_KEY is not set — using insecure default. "
+        "Set JWT_SECRET_KEY before deploying to production.",
+        stacklevel=1,
+    )
+SECRET_KEY = _raw_secret or "dev-only-insecure-default-change-before-production"
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours
 
