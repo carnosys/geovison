@@ -42,8 +42,8 @@ def run_zoning_stage(parcel_ids: List[str]) -> Dict[str, Any]:
             rag_service = RagService(persist_dir=persist_dir)
         except Exception as exc:
             placeholder_note = (
-                "RAG placeholder mode: OpenAI credentials are missing or RAG is unavailable. "
-                "Configure OPENAI_API_KEY (or CHROMA_OPENAI_API_KEY) and restart backend."
+                "RAG placeholder mode: Gemini credentials are missing or RAG is unavailable. "
+                "Configure GEMINI_API_KEY and restart backend."
             )
             logger.warning("[ZONING] RAG unavailable (%s). Returning placeholder results.", exc)
             return {

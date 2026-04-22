@@ -15,14 +15,21 @@ import logging
 import os
 from pathlib import Path
 
+try:
+    from dotenv import load_dotenv
+    _env_path = Path(__file__).resolve().parent / ".env"
+    if _env_path.exists():
+        load_dotenv(dotenv_path=_env_path, override=False)
+    else:
+        load_dotenv()
+except ImportError:
+    pass
+
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 
 def init_rag_database() -> bool:
-    if not (os.getenv("OPENAI_API_KEY") or os.getenv("CHROMA_OPENAI_API_KEY")):
-        logger.error("OPENAI_API_KEY (or CHROMA_OPENAI_API_KEY) not set.")
-        return False
 
     base_dir     = Path(__file__).resolve().parent
     data_dir     = base_dir / "src" / "data"

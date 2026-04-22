@@ -529,8 +529,7 @@ def get_spatial_agent() -> SpatialAgent:
 
 
 def _has_rag_api_key() -> bool:
-    key = os.getenv("OPENAI_API_KEY") or os.getenv("CHROMA_OPENAI_API_KEY")
-    return bool(str(key or "").strip())
+    return True  # embeddings run locally via sentence-transformers; no API key needed
 
 
 def _load_rag_env_files(backend_dir: Path) -> None:
@@ -587,8 +586,8 @@ def _build_rag_placeholder_answer(question: str, apn: Optional[str]) -> str:
     parcel_text = f" for parcel {apn}" if apn else ""
     return (
         "RAG is currently running in placeholder mode"
-        f"{parcel_text} because OpenAI API credentials are not configured. "
-        "Set OPENAI_API_KEY (or CHROMA_OPENAI_API_KEY) and restart the backend to enable "
+        f"{parcel_text} because Gemini API credentials are not configured. "
+        "Set GEMINI_API_KEY and restart the backend to enable "
         "document-grounded zoning answers. "
         f"Question received: {question}"
     )
@@ -603,7 +602,7 @@ def _init_rag() -> None:
 
     if not _has_rag_api_key():
         _rag = None
-        _rag_unavailable_reason = "OPENAI_API_KEY or CHROMA_OPENAI_API_KEY not set"
+        _rag_unavailable_reason = "GEMINI_API_KEY not set"
         logging.info(
             "RAG startup in placeholder mode: %s.",
             _rag_unavailable_reason,

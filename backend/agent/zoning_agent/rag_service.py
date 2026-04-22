@@ -71,7 +71,7 @@ class RagService:
         persist_dir: Path,
         collection_name: str = "zoning_docs",
         gemini_model: str = "gemini-1.5-flash",
-        embedding_model: str = "models/text-embedding-004",
+        embedding_model: str = "all-MiniLM-L6-v2",
     ) -> None:
         if load_dotenv is not None:
             zoning_agent_dir = Path(__file__).resolve().parent
@@ -90,12 +90,8 @@ class RagService:
             settings=Settings(anonymized_telemetry=False),
         )
 
-        gemini_key = os.environ.get("GEMINI_API_KEY")
-        if not gemini_key:
-            raise RuntimeError("GEMINI_API_KEY environment variable is not set.")
-
-        self.embedding_fn = embedding_functions.GoogleGenaiEmbeddingFunction(
-            api_key=gemini_key,
+        # Local sentence-transformers embeddings — no API key required
+        self.embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
             model_name=embedding_model,
         )
         try:
@@ -108,7 +104,8 @@ class RagService:
             )
 
         self.gemini_model = gemini_model
-        if google_genai:
+        gemini_key = os.environ.get("GEMINI_API_KEY")
+        if google_genai and gemini_key:
             self._gemini_client = google_genai.Client(api_key=gemini_key)
         else:
             self._gemini_client = None
@@ -326,9 +323,13 @@ class RagService:
 
         # MMR using Chroma distances as relevance (no extra embedding API call)
         got      = self.collection.get(ids=ids, include=["embeddings", "metadatas", "documents"])
-        emb_list = got.get("embeddings") or []
-        if hasattr(emb_list, "tolist"):
-            emb_list = emb_list.tolist()
+        emb_raw  = got.get("embeddings")
+        if emb_raw is None:
+            emb_list = []
+        elif hasattr(emb_raw, "tolist"):
+            emb_list = emb_raw.tolist()
+        else:
+            emb_list = list(emb_raw)
 
         if not emb_list:
             return [
@@ -481,12 +482,23 @@ Answer based ONLY on the provided parcel context and retrieved excerpts."""
         # Current user turn — inject system prompt inline (works across all Gemini versions)
         contents.append(genai_types.Content(role="user", parts=[genai_types.Part(text=f"{system}\n\n{user_prompt}")]))
 
-        resp = self._gemini_client.models.generate_content(
-            model=self.gemini_model,
-            contents=contents,
-            config=genai_types.GenerateContentConfig(temperature=0.2),
-        )
-        return resp.text or ""
+        try:
+            resp = self._gemini_client.models.generate_content(
+                model=self.gemini_model,
+                contents=contents,
+                config=genai_types.GenerateContentConfig(temperature=0.2),
+            )
+            return resp.text or ""
+        except Exception:
+            # Gemini API unavailable — return retrieved chunks as plain text
+            lines = [f"**Question:** {question}\n"]
+            lines.append("*(Gemini API unavailable — showing raw retrieved zoning excerpts)*\n")
+            for r in retrieved[:6]:
+                juris = r.metadata.get("jurisdiction", "")
+                sect  = r.metadata.get("section", "")
+                src   = r.metadata.get("source", "")
+                lines.append(f"**[{juris}{(' §' + sect) if sect else ''}, {src}]**\n{r.text}\n")
+            return "\n".join(lines)
 
     # -----------------------
     # Query Construction & Filters

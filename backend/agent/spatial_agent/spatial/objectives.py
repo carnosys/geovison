@@ -74,7 +74,12 @@ def environmental_risk_exposure(
     chromosome: Chromosome,
     context: OptimizationContext,
 ) -> float:
-    """Minimize area-weighted environmental risk assigned to built uses."""
+    """Area-weighted mean environmental risk across built parcels, normalized to 0–1.
+
+    Returns the fraction of risk-weighted built area relative to the worst case
+    (all parcels built at maximum risk). This makes the score comparable to the
+    other objectives which are also dimensionless (0–1 range).
+    """
     if not context.parcels:
         return 0.0
 
@@ -86,29 +91,42 @@ def environmental_risk_exposure(
         if label != "green"
     }
 
-    return sum(
+    total_area = sum(max(p.area_m2, 0.0) for p in context.parcels)
+    if total_area <= 0.0:
+        return 0.0
+
+    weighted_risk = sum(
         p.risk_score_norm * max(p.area_m2, 0.0)
         for gene, p in zip(chromosome, context.parcels)
         if gene in built_codes
     )
+    return weighted_risk / total_area
 
 
 def fragmentation_penalty(
     chromosome: Chromosome,
     context: OptimizationContext,
 ) -> float:
-    """Minimize land-use fragmentation using parcel adjacency edges."""
+    """Fraction of adjacency edges that cross land-use boundaries, normalized 0–1.
+
+    0.0 = perfectly clustered (all neighbors share the same use)
+    1.0 = maximally fragmented (every adjacent pair has a different use)
+    """
     if not context.adjacency:
         return 0.0
-    boundary_changes = sum(
-        1
-        for left_idx, neighbors in context.adjacency.items()
-        if 0 <= left_idx < len(chromosome)
-        for right_idx in neighbors
-        if right_idx > left_idx and 0 <= right_idx < len(chromosome)
-        and chromosome[left_idx] != chromosome[right_idx]
-    )
-    return float(boundary_changes)
+    total_edges = 0
+    boundary_changes = 0
+    for left_idx, neighbors in context.adjacency.items():
+        if not (0 <= left_idx < len(chromosome)):
+            continue
+        for right_idx in neighbors:
+            if right_idx > left_idx and 0 <= right_idx < len(chromosome):
+                total_edges += 1
+                if chromosome[left_idx] != chromosome[right_idx]:
+                    boundary_changes += 1
+    if total_edges == 0:
+        return 0.0
+    return float(boundary_changes) / float(total_edges)
 
 
 def make_land_use_balance_penalty(target_mix: Mapping[str, float]) -> ObjectiveFunction:

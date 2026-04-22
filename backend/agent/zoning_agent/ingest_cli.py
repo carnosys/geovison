@@ -15,9 +15,9 @@ def main() -> None:
     persist = backend_dir / 'agent' / 'zoning_agent' / 'src' / 'chroma_db'
     data_dir = backend_dir / 'agent' / 'zoning_agent' / 'src' / 'data'
 
-    api_key = os.environ.get('OPENAI_API_KEY') or os.environ.get('CHROMA_OPENAI_API_KEY')
+    api_key = os.environ.get('GEMINI_API_KEY')
     if not api_key:
-        print('ERROR: OPENAI_API_KEY or CHROMA_OPENAI_API_KEY not set in environment')
+        print('ERROR: GEMINI_API_KEY not set in environment')
         raise SystemExit(1)
 
     rag = RagService(persist_dir=persist)
