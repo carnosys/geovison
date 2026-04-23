@@ -22,11 +22,11 @@ except ImportError:
     load_dotenv = None
 
 try:
-    from google import genai as google_genai
-    from google.genai import types as genai_types
-except Exception:  # pragma: no cover
-    google_genai = None  # type: ignore
-    genai_types = None  # type: ignore
+    from openai import OpenAI as _OpenAI  # type: ignore
+    _OPENAI_AVAILABLE = True
+except ImportError:
+    _OpenAI = None  # type: ignore
+    _OPENAI_AVAILABLE = False
 
 
 @dataclass
@@ -70,7 +70,7 @@ class RagService:
         self,
         persist_dir: Path,
         collection_name: str = "zoning_docs",
-        gemini_model: str = "gemini-1.5-flash",
+        openai_model: str = "gpt-4o",
         embedding_model: str = "all-MiniLM-L6-v2",
     ) -> None:
         if load_dotenv is not None:
@@ -103,12 +103,12 @@ class RagService:
                 name=collection_name, embedding_function=self.embedding_fn
             )
 
-        self.gemini_model = gemini_model
-        gemini_key = os.environ.get("GEMINI_API_KEY")
-        if google_genai and gemini_key:
-            self._gemini_client = google_genai.Client(api_key=gemini_key)
+        self.openai_model = openai_model
+        openai_key = os.environ.get("OPENAI_API_KEY")
+        if _OPENAI_AVAILABLE and openai_key:
+            self._openai_client = _OpenAI(api_key=openai_key)
         else:
-            self._gemini_client = None
+            self._openai_client = None
 
     # -----------------------
     # Jurisdiction & Zone Detection
@@ -414,17 +414,15 @@ class RagService:
                  The last 8 turns (4 Q&A pairs) are included to stay within
                  token budget.
         """
-        if not self._gemini_client:
-            lines = [f"Question: {question}"]
-            if parcel_ctx:
-                lines.append("Parcel Context:")
-                for k in ["APN", "JURISDICTION", "ZONING_CODE", "GP_LAND_USE", "MAX_HEIGHT", "MIN_LOT_SIZE"]:
-                    if k in parcel_ctx:
-                        lines.append(f"- {k}: {parcel_ctx[k]}")
-            lines.append("Relevant Chunks:")
+        if not self._openai_client:
+            # No API key — return structured plaintext from retrieved chunks
+            lines = []
             for r in retrieved[:4]:
-                lines.append(f"[{r.metadata.get('jurisdiction')} - {r.metadata.get('source')} §{r.metadata.get('section')}] {r.text[:200]}...")
-            return "\n".join(lines)
+                juris = r.metadata.get("jurisdiction", "Unknown")
+                sect  = r.metadata.get("section", "")
+                src   = r.metadata.get("source", "")
+                lines.append(f"[{juris}{(' §' + sect) if sect else ''}, {src}]\n{r.text[:300]}")
+            return "\n\n".join(lines) if lines else "No zoning information found for this query."
 
         jurisdiction  = (parcel_ctx or {}).get("JURISDICTION", "")
         zoning_code   = (parcel_ctx or {}).get("ZONING_CODE", "")
@@ -432,23 +430,22 @@ class RagService:
 
         system = f"""You are a San Diego zoning compliance expert.
 
-**CRITICAL RULES:**
-1. This parcel is in **{jurisdiction}**.
-   - If County → cite ONLY County Zoning Ordinance sections (§1000-9999)
-   - If City  → cite ONLY San Diego Municipal Code Chapter 13 (§131.xxxx)
-2. For {zoning_code} zone ({zone_category} category):
+CRITICAL RULES:
+1. This parcel is in {jurisdiction or 'San Diego'}.
+   - If County: cite County Zoning Ordinance sections (§1000-9999)
+   - If City: cite San Diego Municipal Code Chapter 13 (§131.xxxx)
+2. For {zoning_code or 'the'} zone ({zone_category} category):
    - Explain allowed uses from the use table
    - State minimum lot size, maximum height, setbacks
    - Mention any special requirements or permits needed
-3. ALWAYS cite specific section numbers (e.g., "County Ordinance §1300")
+3. Always cite specific section numbers when available.
 4. For suitability/feasibility questions discuss development requirements and
-   practical site constraints. Avoid financial advice; suggest consulting professionals.
-5. If information is not in the provided context, say so clearly and suggest checking
-   with County/City Planning.
+   practical site constraints. Avoid financial advice.
+5. If information is not in the provided context, say so and suggest consulting County/City Planning.
 
 Answer based ONLY on the provided parcel context and retrieved excerpts."""
 
-        # Build context block (parcel + retrieved chunks)
+        # Build context block
         ctx_lines: List[str] = []
         if parcel_ctx:
             ctx_lines.append("**Parcel Context:**")
@@ -460,12 +457,12 @@ Answer based ONLY on the provided parcel context and retrieved excerpts."""
         if retrieved:
             ctx_lines.append("\n**Relevant Zoning Regulations:**")
             for r in retrieved[:6]:
-                juris  = r.metadata.get("jurisdiction", "")
-                sect   = r.metadata.get("section", "")
-                src    = r.metadata.get("source", "")
-                sp     = r.metadata.get("start_page", "")
-                ep     = r.metadata.get("end_page", "")
-                cite   = f"[{juris}{(' §' + sect) if sect else ''}, {src} p.{sp}-{ep}]"
+                juris = r.metadata.get("jurisdiction", "")
+                sect  = r.metadata.get("section", "")
+                src   = r.metadata.get("source", "")
+                sp    = r.metadata.get("start_page", "")
+                ep    = r.metadata.get("end_page", "")
+                cite  = f"[{juris}{(' §' + sect) if sect else ''}, {src} p.{sp}-{ep}]"
                 ctx_lines.append(f"{cite}\n{r.text}\n")
 
         user_prompt = (
@@ -474,31 +471,29 @@ Answer based ONLY on the provided parcel context and retrieved excerpts."""
             + "\n\nProvide a clear, accurate answer with proper citations."
         )
 
-        # Build conversation history for Gemini
-        contents = []
-        for turn in (history or [])[-8:]:          # last 4 Q&A pairs
-            contents.append(genai_types.Content(role="user",  parts=[genai_types.Part(text=turn["question"])]))
-            contents.append(genai_types.Content(role="model", parts=[genai_types.Part(text=turn["answer"])]))
-        # Current user turn — inject system prompt inline (works across all Gemini versions)
-        contents.append(genai_types.Content(role="user", parts=[genai_types.Part(text=f"{system}\n\n{user_prompt}")]))
+        # Build messages with conversation history (OpenAI format)
+        messages: List[Dict[str, str]] = [{"role": "system", "content": system}]
+        for turn in (history or [])[-8:]:      # last 4 Q&A pairs
+            messages.append({"role": "user",      "content": turn["question"]})
+            messages.append({"role": "assistant", "content": turn["answer"]})
+        messages.append({"role": "user", "content": user_prompt})
 
         try:
-            resp = self._gemini_client.models.generate_content(
-                model=self.gemini_model,
-                contents=contents,
-                config=genai_types.GenerateContentConfig(temperature=0.2),
+            resp = self._openai_client.chat.completions.create(
+                model=self.openai_model,
+                messages=messages,
+                temperature=0.2,
             )
-            return resp.text or ""
-        except Exception:
-            # Gemini API unavailable — return retrieved chunks as plain text
-            lines = [f"**Question:** {question}\n"]
-            lines.append("*(Gemini API unavailable — showing raw retrieved zoning excerpts)*\n")
-            for r in retrieved[:6]:
-                juris = r.metadata.get("jurisdiction", "")
+            return resp.choices[0].message.content or ""
+        except Exception as exc:
+            # API unavailable — return clean plaintext from retrieved chunks
+            lines = []
+            for r in retrieved[:4]:
+                juris = r.metadata.get("jurisdiction", "Unknown")
                 sect  = r.metadata.get("section", "")
                 src   = r.metadata.get("source", "")
-                lines.append(f"**[{juris}{(' §' + sect) if sect else ''}, {src}]**\n{r.text}\n")
-            return "\n".join(lines)
+                lines.append(f"[{juris}{(' §' + sect) if sect else ''}, {src}]\n{r.text[:300]}")
+            return "\n\n".join(lines) if lines else f"OpenAI API error: {exc}"
 
     # -----------------------
     # Query Construction & Filters

@@ -27,7 +27,7 @@ from typing import Any, Dict, List, Literal, Optional
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -1009,6 +1009,76 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
     except Exception as e:
         logging.error(f"Error in spatial optimization: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Internal server error while optimizing spatial plans.")
+
+
+# ── Copilot endpoints ────────────────────────────────────────────────────────
+
+from services.copilot_orchestrator import CopilotOrchestrator
+from services.risk_explainer import RiskExplainer
+
+_copilot_orchestrator: Optional[CopilotOrchestrator] = None
+
+def _get_copilot() -> CopilotOrchestrator:
+    global _copilot_orchestrator
+    if _copilot_orchestrator is None:
+        _copilot_orchestrator = CopilotOrchestrator()
+    return _copilot_orchestrator
+
+
+class CopilotQueryRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=2000)
+    parcel_ids: List[str] = Field(default_factory=list)
+    parcel_features: List[Dict[str, Any]] = Field(default_factory=list)
+    history: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class CounterfactualRequest(BaseModel):
+    parcel_id: str
+    parcel_properties: Dict[str, Any]
+    changes: Dict[str, Any]
+
+
+@app.post("/api/copilot/query")
+@app.post("/copilot/query")
+async def copilot_query(request: Request, body: CopilotQueryRequest) -> StreamingResponse:
+    """
+    Stream Planner's Copilot response as Server-Sent Events.
+
+    Each event: data: {"type": "...", ...}\\n\\n
+    Event types: agent_start, agent_complete, text_chunk, final, error
+    """
+    orchestrator = _get_copilot()
+
+    async def event_generator():
+        async for chunk in orchestrator.stream(
+            query=body.query,
+            parcel_ids=body.parcel_ids,
+            parcel_features=body.parcel_features,
+            history=body.history,
+        ):
+            yield chunk
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.post("/api/risk/counterfactual")
+@app.post("/risk/counterfactual")
+async def risk_counterfactual(request: Request, body: CounterfactualRequest):
+    """
+    Compute what-if risk score by toggling hazard flags.
+
+    Returns original and counterfactual scores plus delta.
+    """
+    explainer = RiskExplainer()
+    result = explainer.counterfactual(body.parcel_properties, body.changes)
+    return {**result, "parcel_id": body.parcel_id}
 
 
 if __name__ == "__main__":

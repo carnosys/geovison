@@ -11,7 +11,7 @@
  * ```
  */
 
-import { Home, Layers, LayoutGrid, Settings, LogOut } from 'lucide-react';
+import { Home, Layers, LayoutGrid, Settings, LogOut, BotMessageSquare } from 'lucide-react';
 import { ViewType } from '../../../types';
 import { useAuth } from '../../../context/AuthContext';
 import './Sidebar.css';
@@ -39,6 +39,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'home', icon: Home, label: 'Home' },
   { id: 'layers', icon: Layers, label: 'Layers' },
   { id: 'plans', icon: LayoutGrid, label: 'Plan Gallery' },
+  { id: 'copilot', icon: BotMessageSquare, label: "Planner's Copilot" },
   { id: 'settings', icon: Settings, label: 'Settings' },
 ];
 

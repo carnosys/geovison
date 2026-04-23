@@ -18,6 +18,7 @@ import { generateInitialZones } from './utils/simulation';
 import { ViewType, Metrics, Parcel, SpatialOptimizationPlan } from './types';
 import { PlannerSettingsProvider } from './context/PlannerSettingsContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { CopilotPage } from './pages/CopilotPage/CopilotPage';
 
 const INITIAL_METRICS: Metrics = {
   population: 5842,
@@ -221,6 +222,10 @@ function AppContent() {
           zones={zones}
           selectedRegion={selectedRegion}
         />
+      )}
+
+      {activeView === 'copilot' && (
+        <CopilotPage />
       )}
 
       {/* Agent Detail Modal */}

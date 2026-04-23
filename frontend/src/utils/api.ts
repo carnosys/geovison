@@ -251,6 +251,64 @@ class ApiClient {
       body: JSON.stringify(payload),
     });
   }
+
+  /**
+   * Stream Copilot query as SSE. Returns raw Response for streaming.
+   * Caller reads response.body as ReadableStream.
+   */
+  async copilotStream(payload: {
+    query: string;
+    parcel_ids: string[];
+    parcel_features: Record<string, any>[];
+    history: { role: string; content: string }[];
+  }): Promise<Response> {
+    const token = this.getAuthToken();
+    const candidates = this.buildBaseCandidates();
+    let lastError: Error | null = null;
+
+    for (const base of candidates) {
+      const url = `${base}/copilot/query`;
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify(payload),
+        });
+        if (response.ok) return response;
+        if (response.status !== 404 && response.status !== 405) {
+          throw new Error(`Copilot endpoint returned ${response.status}`);
+        }
+      } catch (err: any) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        const isNetwork = err instanceof TypeError && err.message.includes('fetch');
+        if (!isNetwork) throw lastError;
+      }
+    }
+    throw lastError ?? new Error('Could not reach copilot endpoint');
+  }
+
+  /**
+   * Compute counterfactual risk score by toggling hazard flags.
+   */
+  async riskCounterfactual(payload: {
+    parcel_id: string;
+    parcel_properties: Record<string, any>;
+    changes: Record<string, any>;
+  }): Promise<{
+    parcel_id: string;
+    original_score: number;
+    counterfactual_score: number;
+    delta: number;
+    applied_changes: Record<string, { from: number; to: number }>;
+  }> {
+    return this.request('/risk/counterfactual', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
 }
 
 export const apiClient = new ApiClient(API_BASE_URL);

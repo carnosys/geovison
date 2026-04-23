@@ -3,7 +3,54 @@
 export type ZoneType = 'residential' | 'commercial' | 'industrial' | 'mixed' | 'green';
 export type MapStyle = 'satellite' | 'street' | 'landuse';
 export type SimulationSpeed = 'slow' | 'medium' | 'fast';
-export type ViewType = 'home' | 'layers' | 'plans' | 'agents' | 'constraints' | 'settings';
+export type ViewType = 'home' | 'layers' | 'plans' | 'agents' | 'constraints' | 'settings' | 'copilot';
+
+// Copilot types
+export interface CopilotSSEEvent {
+  type: 'agent_start' | 'agent_complete' | 'text_chunk' | 'final' | 'error';
+  agent?: string;
+  message?: string;
+  result?: Record<string, any>;
+  text?: string;
+  summary?: string;
+  land_use_plan?: Array<{ parcel_id: string; use_label: string }>;
+}
+
+export interface CopilotMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  isStreaming?: boolean;
+}
+
+export interface AgentStepStatus {
+  agent: string;
+  label: string;
+  status: 'pending' | 'running' | 'done' | 'skipped';
+  result?: Record<string, any>;
+}
+
+export interface RiskContribution {
+  factor: string;
+  label: string;
+  weight: number;
+  active: boolean;
+  contribution_pct: number;
+}
+
+export interface RiskExplanation {
+  parcel_id: string;
+  contributions: RiskContribution[];
+  total_rule_score: number;
+  xgb_risk_score?: number;
+}
+
+export interface CounterfactualResult {
+  parcel_id: string;
+  original_score: number;
+  counterfactual_score: number;
+  delta: number;
+  applied_changes: Record<string, { from: number; to: number }>;
+}
 
 export interface LandUseZone {
   id: string;
