@@ -8,6 +8,10 @@ import type {
   ReferenceMapLayerKey,
   SpatialOverlayLayerKey,
 } from '../../types';
+import {
+  PLAN_COMPARISON_STYLES,
+  type ParcelPlanComparison,
+} from '../../utils/planMapComparison';
 import { Loader2 } from 'lucide-react';
 
 interface ParcelMapProps {
@@ -24,7 +28,8 @@ interface ParcelMapProps {
     | 'green'
     | 'best'
     | 'dominant'
-    | 'land_use_plan';
+    | 'land_use_plan'
+    | 'plan_comparison';
   onParcelSelect?: (apn: string, properties: FeatureProperties, feature: any) => void;
   onParcelHover?: (apn: string | null, properties: FeatureProperties | null, feature: any | null) => void;
   onFeaturesLoaded?: (features: any[]) => void;
@@ -54,6 +59,12 @@ interface ParcelMapProps {
   enableRightDragBulkSelect?: boolean;
   /** Optional plan assignments used by `land_use_plan` mode. */
   landUsePlanByParcel?: Map<string, LandUseAssignment>;
+  /** Optional parcel-level comparison results used by `plan_comparison` mode. */
+  planComparisonByParcel?: Map<string, ParcelPlanComparison> | Record<string, ParcelPlanComparison>;
+  /** When true in `plan_comparison` mode, unchanged parcels are dimmed further. */
+  showOnlyChangedComparisonParcels?: boolean;
+  /** Optional key to force remounting the comparison layer when baseline/comparison changes. */
+  planComparisonLayerKey?: string;
   /** Fit map viewport to loaded GeoJSON bounds after load. */
   autoFitToData?: boolean;
   /** Constrain pan viewport to loaded parcel bounds for a trimmed map experience. */
@@ -802,6 +813,9 @@ export function ParcelMap({
   onBulkParcelSelect,
   enableRightDragBulkSelect = false,
   landUsePlanByParcel,
+  planComparisonByParcel,
+  showOnlyChangedComparisonParcels = false,
+  planComparisonLayerKey,
   autoFitToData = false,
   lockViewportToData = false,
 }: ParcelMapProps) {
@@ -815,6 +829,13 @@ export function ParcelMap({
   const onFeaturesLoadedRef = useRef(onFeaturesLoaded);
   const onTotalParcelsCountRef = useRef(onTotalParcelsCount);
   const selectedIdSet = useMemo(() => new Set(selectedParcelIds), [selectedParcelIds]);
+  const planComparisonLookup = useMemo(() => {
+    if (!planComparisonByParcel) return new Map<string, ParcelPlanComparison>();
+    if (planComparisonByParcel instanceof Map) {
+      return planComparisonByParcel;
+    }
+    return new Map(Object.entries(planComparisonByParcel));
+  }, [planComparisonByParcel]);
 
   useEffect(() => {
     onFeaturesLoadedRef.current = onFeaturesLoaded;
@@ -980,6 +1001,20 @@ export function ParcelMap({
       };
     }
 
+    if (colorMode === 'plan_comparison') {
+      const comparison = planComparisonLookup.get(apn);
+      const status = comparison?.status ?? 'missing';
+      const baseStyle = PLAN_COMPARISON_STYLES[status];
+      const dimUnchanged = showOnlyChangedComparisonParcels && status === 'unchanged';
+
+      return {
+        color: isSelected ? '#f8fafc' : baseStyle.color,
+        weight: isSelected ? 2.5 : dimUnchanged ? 0.2 : baseStyle.weight,
+        fillColor: baseStyle.fillColor,
+        fillOpacity: dimUnchanged ? 0.03 : baseStyle.fillOpacity,
+      };
+    }
+
     let score = 0;
     if (colorMode === 'environmental_risk') {
       if (scores?.environmental_risk !== undefined) {
@@ -1023,7 +1058,14 @@ export function ParcelMap({
       fillOpacity: isSelected ? 0.48 : 0.22,
       fillColor: isSelected ? '#3BC7F5' : '#334155',
     };
-  }, [scoresById, colorMode, selectedIdSet, landUsePlanByParcel]);
+  }, [
+    scoresById,
+    colorMode,
+    selectedIdSet,
+    landUsePlanByParcel,
+    planComparisonLookup,
+    showOnlyChangedComparisonParcels,
+  ]);
 
   const constrainedBounds = useMemo<L.LatLngBoundsExpression | undefined>(() => {
     if (!lockViewportToData || !processedData?.features || processedData.features.length === 0) {
@@ -1120,7 +1162,7 @@ export function ParcelMap({
         />
         {processedData && (
           <GeoJSON
-            key={`parcels-${processedData.features?.length || 0}-${selectedParcelIds.join('|')}`}
+            key={`parcels-${processedData.features?.length || 0}-${selectedParcelIds.join('|')}-${colorMode}-${planComparisonLayerKey ?? ''}-${showOnlyChangedComparisonParcels ? 'changed' : 'all'}`}
             data={processedData}
             style={styleFeature as any}
             onEachFeature={handleEachFeature}

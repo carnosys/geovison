@@ -12,6 +12,11 @@ import { DashboardLayout } from '../../layouts/DashboardLayout/DashboardLayout';
 import { ParcelMap } from '../../components/map/ParcelMap';
 import { DeckGLMap } from '../../components/map/DeckGLMap/DeckGLMap';
 import { SpatialMapLegend } from '../../components/map';
+import {
+  PlanComparisonDashboard,
+  type SelectedPlanComparisonItem,
+} from '../../components/plans/PlanComparisonDashboard';
+import { SpatialDifferenceMap } from '../../components/plans/SpatialDifferenceMap';
 import type {
   LandUseAssignment,
   Metrics,
@@ -309,6 +314,9 @@ export function PlanGalleryPage({
   const [openingSavedMapId, setOpeningSavedMapId] = useState<number | null>(null);
   const [deletingSavedMapId, setDeletingSavedMapId] = useState<number | null>(null);
   const [loadedSavedMapName, setLoadedSavedMapName] = useState<string | null>(null);
+  const [isComparisonMode, setIsComparisonMode] = useState(false);
+  const [comparisonPlanIndexes, setComparisonPlanIndexes] = useState<number[]>([]);
+  const [comparisonMessage, setComparisonMessage] = useState<string | null>(null);
 
   const canSaveMap = generatedPlans.length > 0;
   const planBadgesByIndex = useMemo(
@@ -323,6 +331,16 @@ export function PlanGalleryPage({
   const planRankOptions = useMemo(
     () => generatedPlans.map((plan) => ({ rank: plan.rank })),
     [generatedPlans]
+  );
+  const selectedComparisonPlans = useMemo<SelectedPlanComparisonItem[]>(
+    () =>
+      comparisonPlanIndexes
+        .map((planIndex) => {
+          const plan = generatedPlans[planIndex];
+          return plan ? { plan, planIndex } : null;
+        })
+        .filter((item): item is SelectedPlanComparisonItem => item !== null),
+    [comparisonPlanIndexes, generatedPlans]
   );
 
   const optimizationResultForSave = useMemo<SpatialOptimizationResponse | null>(() => {
@@ -413,6 +431,12 @@ export function PlanGalleryPage({
     }
     void loadSavedMaps();
   }, [loadSavedMaps, showSavedPlansPanel]);
+
+  useEffect(() => {
+    setIsComparisonMode(false);
+    setComparisonPlanIndexes([]);
+    setComparisonMessage(null);
+  }, [generatedPlans]);
 
   useEffect(() => {
     if (!isSaveDialogOpen) {
@@ -563,6 +587,39 @@ export function PlanGalleryPage({
     },
     [loadSavedMaps]
   );
+
+  const handleToggleComparisonPlan = useCallback((planIndex: number) => {
+    setComparisonPlanIndexes((prev) => {
+      if (prev.includes(planIndex)) {
+        setComparisonMessage(null);
+        return prev.filter((index) => index !== planIndex);
+      }
+
+      if (prev.length >= 3) {
+        setComparisonMessage('You can compare up to 3 plans at once.');
+        return prev;
+      }
+
+      setComparisonMessage(null);
+      return [...prev, planIndex].sort((left, right) => left - right);
+    });
+  }, []);
+
+  const handleClearComparison = useCallback(() => {
+    setComparisonPlanIndexes([]);
+    setComparisonMessage(null);
+  }, []);
+
+  const handleToggleComparisonMode = useCallback(() => {
+    setIsComparisonMode((prev) => {
+      const next = !prev;
+      if (!next) {
+        setComparisonPlanIndexes([]);
+        setComparisonMessage(null);
+      }
+      return next;
+    });
+  }, []);
 
   const handlePlanParcelHover = useCallback(
     (apn: string | null) => {
@@ -925,6 +982,14 @@ export function PlanGalleryPage({
                 <button
                   type="button"
                   className="gallery-header__action-btn"
+                  disabled={generatedPlans.length === 0}
+                  onClick={handleToggleComparisonMode}
+                >
+                  {isComparisonMode ? 'Exit Compare' : 'Compare Plans'}
+                </button>
+                <button
+                  type="button"
+                  className="gallery-header__action-btn"
                   onClick={() => {
                     setShowSavedPlansPanel((prev) => !prev);
                   }}
@@ -950,38 +1015,90 @@ export function PlanGalleryPage({
                   const mix = computeMix(plan);
                   const isActive = index === activePlanIndex;
                   const badges = planBadgesByIndex[index] ?? [];
+                  const isCompared = comparisonPlanIndexes.includes(index);
+                  const compareLimitReached = comparisonPlanIndexes.length >= 3 && !isCompared;
                   return (
-                    <button
+                    <article
                       key={`plan-card-${index}`}
-                      type="button"
-                      onClick={() => setActivePlanIndex(index)}
-                      className={`plan-card ${isActive ? 'plan-card--active' : ''}`}
-                      aria-pressed={isActive}
+                      className={`plan-card ${isActive ? 'plan-card--active' : ''} ${
+                        isCompared ? 'plan-card--compared' : ''
+                      }`}
                     >
-                      <span className="plan-card__title">Plan {index + 1}</span>
-                      {badges.length > 0 && (
-                        <div className="plan-card__badges" aria-label={`Plan ${index + 1} badges`}>
-                          {badges.map((badge) => (
-                            <span
-                              key={badge.label}
-                              className={`plan-badge plan-badge--${badge.variant ?? 'neutral'}`}
-                              title={badge.description}
-                            >
-                              {badge.label}
-                            </span>
-                          ))}
+                      <button
+                        type="button"
+                        onClick={() => setActivePlanIndex(index)}
+                        className="plan-card__preview"
+                        aria-pressed={isActive}
+                      >
+                        <span className="plan-card__title">Plan {index + 1}</span>
+                        {badges.length > 0 && (
+                          <div className="plan-card__badges" aria-label={`Plan ${index + 1} badges`}>
+                            {badges.map((badge) => (
+                              <span
+                                key={badge.label}
+                                className={`plan-badge plan-badge--${badge.variant ?? 'neutral'}`}
+                                title={badge.description}
+                              >
+                                {badge.label}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <div className="plan-card__mix">
+                          <span>Res {mix.residential.toFixed(0)}%</span>
+                          <span>Com {mix.commercial.toFixed(0)}%</span>
+                          <span>Ind {mix.industrial.toFixed(0)}%</span>
+                          <span>Green {mix.green.toFixed(0)}%</span>
                         </div>
+                      </button>
+                      {isComparisonMode && (
+                        <label
+                          className={`plan-card__compare ${
+                            compareLimitReached ? 'plan-card__compare--disabled' : ''
+                          }`}
+                          title={
+                            compareLimitReached
+                              ? 'You can compare up to 3 plans at once.'
+                              : 'Include this plan in the comparison dashboard.'
+                          }
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isCompared}
+                            aria-disabled={compareLimitReached}
+                            onChange={() => handleToggleComparisonPlan(index)}
+                          />
+                          <span>Compare</span>
+                        </label>
                       )}
-                      <div className="plan-card__mix">
-                        <span>Res {mix.residential.toFixed(0)}%</span>
-                        <span>Com {mix.commercial.toFixed(0)}%</span>
-                        <span>Ind {mix.industrial.toFixed(0)}%</span>
-                        <span>Green {mix.green.toFixed(0)}%</span>
-                      </div>
-                    </button>
+                    </article>
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {isComparisonMode && generatedPlans.length > 0 && (
+            <div className="comparison-controls">
+              <div className="comparison-controls__copy">
+                <span>
+                  {comparisonPlanIndexes.length < 2
+                    ? 'Select 2 to 3 plans to compare planning metrics.'
+                    : `${comparisonPlanIndexes.length} plans selected for comparison.`}
+                </span>
+                {comparisonMessage && (
+                  <span className="comparison-controls__message">{comparisonMessage}</span>
+                )}
+              </div>
+              {comparisonPlanIndexes.length > 0 && (
+                <button
+                  type="button"
+                  className="comparison-controls__clear"
+                  onClick={handleClearComparison}
+                >
+                  Clear comparison
+                </button>
+              )}
             </div>
           )}
 
@@ -1257,85 +1374,101 @@ export function PlanGalleryPage({
               )}
             </div>
 
-            {/* Plan Comparison */}
-            <h2
-              className="comparison-section__title"
-              title="Compare each candidate plan by land-use mix and planning performance indicators."
-            >
-              Plan Comparison Dashboard
-            </h2>
-
             {generatedPlans.length === 0 ? (
               <p className="empty-plans">No plans available to compare.</p>
+            ) : isComparisonMode ? (
+              <PlanComparisonDashboard
+                selectedPlans={selectedComparisonPlans}
+                objectiveNames={objectiveNames}
+                parcelFeatureById={loadedFeatureById}
+                targetMix={latestOptimization?.settings?.target_mix ?? null}
+              />
             ) : (
-              <div className="comparison-list">
-                {generatedPlans.map((plan, index) => {
-                  const mix = computeMix(plan);
-                  const objectiveTotal = plan.objectives.reduce((sum, value) => sum + value, 0);
-                  const isActive = index === activePlanIndex;
+              <>
+                <h2
+                  className="comparison-section__title"
+                  title="Compare each candidate plan by land-use mix and planning performance indicators."
+                >
+                  Plan Comparison Dashboard
+                </h2>
 
-                  return (
-                    <div
-                      key={`compare-${index}`}
-                      className={`comparison-card ${isActive ? 'comparison-card--active' : ''}`}
-                    >
-                      <div className="comparison-card__header">
-                        <button
-                          type="button"
-                          onClick={() => setActivePlanIndex(index)}
-                          className="comparison-card__title"
-                          title="Select this plan to preview it on the map."
-                        >
-                          Plan {index + 1}
-                        </button>
-                      </div>
+                <div className="comparison-list">
+                  {generatedPlans.map((plan, index) => {
+                    const mix = computeMix(plan);
+                    const objectiveTotal = plan.objectives.reduce((sum, value) => sum + value, 0);
+                    const isActive = index === activePlanIndex;
 
-                      <div className="mix-breakdown">
-                        <span title={LAND_USE_TERM_META.residential.description}>
-                          {LAND_USE_TERM_META.residential.label}
-                        </span>
-                        <span className="mix-breakdown__value">{mix.residential.toFixed(1)}%</span>
-                        <span title={LAND_USE_TERM_META.commercial.description}>
-                          {LAND_USE_TERM_META.commercial.label}
-                        </span>
-                        <span className="mix-breakdown__value">{mix.commercial.toFixed(1)}%</span>
-                        <span title={LAND_USE_TERM_META.industrial.description}>
-                          {LAND_USE_TERM_META.industrial.label}
-                        </span>
-                        <span className="mix-breakdown__value">{mix.industrial.toFixed(1)}%</span>
-                        <span title={LAND_USE_TERM_META.green.description}>
-                          {LAND_USE_TERM_META.green.label}
-                        </span>
-                        <span className="mix-breakdown__value">{mix.green.toFixed(1)}%</span>
-                      </div>
-
+                    return (
                       <div
-                        className="objective-score"
-                        title="Combined objective value used for quick reference across all optimization criteria."
+                        key={`compare-${index}`}
+                        className={`comparison-card ${isActive ? 'comparison-card--active' : ''}`}
                       >
-                        Composite Objective Score: {objectiveTotal.toFixed(4)}
-                      </div>
+                        <div className="comparison-card__header">
+                          <button
+                            type="button"
+                            onClick={() => setActivePlanIndex(index)}
+                            className="comparison-card__title"
+                            title="Select this plan to preview it on the map."
+                          >
+                            Plan {index + 1}
+                          </button>
+                        </div>
 
-                      <div className="objectives-list">
-                        {plan.objectives.map((value, objectiveIndex) => {
-                          const rawObjectiveName =
-                            objectiveNames[objectiveIndex] || `objective_${objectiveIndex}`;
-                          const objectiveMeta = getObjectiveMeta(rawObjectiveName);
-                          return (
-                            <div key={objectiveIndex} className="objective-item">
-                              <span title={objectiveMeta.description}>{objectiveMeta.label}</span>
-                              <span>{value.toFixed(4)}</span>
-                            </div>
-                          );
-                        })}
+                        <div className="mix-breakdown">
+                          <span title={LAND_USE_TERM_META.residential.description}>
+                            {LAND_USE_TERM_META.residential.label}
+                          </span>
+                          <span className="mix-breakdown__value">{mix.residential.toFixed(1)}%</span>
+                          <span title={LAND_USE_TERM_META.commercial.description}>
+                            {LAND_USE_TERM_META.commercial.label}
+                          </span>
+                          <span className="mix-breakdown__value">{mix.commercial.toFixed(1)}%</span>
+                          <span title={LAND_USE_TERM_META.industrial.description}>
+                            {LAND_USE_TERM_META.industrial.label}
+                          </span>
+                          <span className="mix-breakdown__value">{mix.industrial.toFixed(1)}%</span>
+                          <span title={LAND_USE_TERM_META.green.description}>
+                            {LAND_USE_TERM_META.green.label}
+                          </span>
+                          <span className="mix-breakdown__value">{mix.green.toFixed(1)}%</span>
+                        </div>
+
+                        <div
+                          className="objective-score"
+                          title="Combined objective value used for quick reference across all optimization criteria."
+                        >
+                          Composite Objective Score: {objectiveTotal.toFixed(4)}
+                        </div>
+
+                        <div className="objectives-list">
+                          {plan.objectives.map((value, objectiveIndex) => {
+                            const rawObjectiveName =
+                              objectiveNames[objectiveIndex] || `objective_${objectiveIndex}`;
+                            const objectiveMeta = getObjectiveMeta(rawObjectiveName);
+                            return (
+                              <div key={objectiveIndex} className="objective-item">
+                                <span title={objectiveMeta.description}>{objectiveMeta.label}</span>
+                                <span>{value.toFixed(4)}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </aside>
         </div>
+
+        {isComparisonMode && selectedComparisonPlans.length >= 2 && (
+          <SpatialDifferenceMap
+            selectedPlans={selectedComparisonPlans}
+            parcelFeatureById={loadedFeatureById}
+            geoJsonUrl="/parcels_env_risk_clipped.geojson"
+          />
+        )}
 
         <Dialog open={isSaveDialogOpen} onOpenChange={setIsSaveDialogOpen}>
           <DialogContent className="save-map-dialog">

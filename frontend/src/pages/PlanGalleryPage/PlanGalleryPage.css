@@ -116,6 +116,47 @@
   overflow-y: auto;
 }
 
+.comparison-controls {
+  margin-top: var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background-color: rgba(11, 30, 57, 0.42);
+  padding: var(--space-2) var(--space-3);
+}
+
+.comparison-controls__copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.comparison-controls__message {
+  color: #fbbf24;
+}
+
+.comparison-controls__clear {
+  flex: 0 0 auto;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(59, 199, 245, 0.4);
+  background-color: transparent;
+  color: var(--color-accent-secondary);
+  padding: 0.32rem 0.6rem;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.comparison-controls__clear:hover {
+  background-color: rgba(59, 199, 245, 0.1);
+}
+
 .saved-plans-panel {
   margin-top: var(--space-3);
   border-radius: var(--radius-xl);
@@ -260,7 +301,7 @@
   background-color: var(--color-bg-secondary);
   padding: var(--space-3);
   transition: all var(--transition-fast);
-  cursor: pointer;
+  cursor: default;
 }
 
 .plan-card:hover {
@@ -271,6 +312,27 @@
   border-color: var(--color-accent-primary);
   background-color: rgba(79, 255, 167, 0.1);
   box-shadow: 0 0 20px rgba(79, 255, 167, 0.2);
+}
+
+.plan-card--compared {
+  outline: 1px solid rgba(59, 199, 245, 0.45);
+  outline-offset: -3px;
+}
+
+.plan-card__preview {
+  width: 100%;
+  display: block;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan-card__preview:focus-visible {
+  outline: 2px solid var(--color-accent-secondary);
+  outline-offset: 3px;
+  border-radius: var(--radius-md);
 }
 
 .plan-card__title {
@@ -332,6 +394,25 @@
   gap: var(--space-1);
   font-size: 11px;
   color: rgba(216, 226, 240, 0.8);
+}
+
+.plan-card__compare {
+  margin-top: var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.plan-card__compare input {
+  accent-color: var(--color-accent-secondary);
+}
+
+.plan-card__compare--disabled {
+  color: var(--color-text-tertiary);
 }
 
 /* Main content split */

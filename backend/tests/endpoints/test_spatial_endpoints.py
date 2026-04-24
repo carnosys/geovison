@@ -196,6 +196,47 @@ def test_spatial_optimize_returns_plan_payload(client, monkeypatch, sample_polyg
     assert "request_completed" in stages
 
 
+def test_spatial_optimize_allows_repairable_invalid_geometry(client, monkeypatch, sample_polygon_feature):
+    """
+    Some real parcel sources contain self-intersections. The request validator
+    should not crash or reject repairable geometries before optimizer repair runs.
+    """
+    import main
+
+    monkeypatch.setattr(main, "SpatialOptimizer", FakeSpatialOptimizer)
+
+    invalid_feature = {
+        **sample_polygon_feature,
+        "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [0.0, 0.0],
+                    [1.0, 1.0],
+                    [1.0, 0.0],
+                    [0.0, 1.0],
+                    [0.0, 0.0],
+                ]
+            ],
+        },
+    }
+
+    response = client.post(
+        "/spatial/optimize",
+        json={
+            "parcels": [invalid_feature],
+            "target_mix": {"residential": 70, "green": 30},
+            "num_output_plans": 1,
+            "population_size": 10,
+            "generations": 1,
+            "include_adjacency": False,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["parcel_count"] == 1
+
+
 def test_spatial_optimize_rejects_invalid_adjacency_predicate(client, sample_polygon_feature):
     """Only touches/intersects are allowed."""
     response = client.post(

@@ -31,6 +31,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 from shapely.geometry import shape as shapely_shape
 from shapely.errors import ShapelyError
+from shapely.validation import explain_validity
 
 try:
     from dotenv import load_dotenv
@@ -252,9 +253,10 @@ class GeoJSONFeature(BaseModel):
         except (ShapelyError, ValueError, TypeError) as exc:
             raise ValueError(f"Invalid GeoJSON geometry: {exc}") from exc
         if not geom.is_valid:
-            raise ValueError(
-                f"GeoJSON geometry is topologically invalid (self-intersecting or degenerate). "
-                f"Reason: {geom.explain_validity()}"
+            logging.warning(
+                "GeoJSON geometry is topologically invalid; spatial processing will attempt repair. "
+                "Reason: %s",
+                explain_validity(geom),
             )
         return self
 
