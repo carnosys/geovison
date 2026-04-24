@@ -25,6 +25,7 @@ import type {
   SpatialOptimizationResponse,
 } from '../../types';
 import { getOverlayCandidatePlanId, resolveOverlayPlanId } from '../../utils/overlayPlanResolver';
+import { getPlanBadges } from '../../utils/planBadges';
 import { toast } from 'sonner';
 import { usePlannerSettings } from '../../context/PlannerSettingsContext';
 import { usePlannerWorkspace } from '../../context/PlannerWorkspaceContext';
@@ -310,6 +311,15 @@ export function PlanGalleryPage({
   const [loadedSavedMapName, setLoadedSavedMapName] = useState<string | null>(null);
 
   const canSaveMap = generatedPlans.length > 0;
+  const planBadgesByIndex = useMemo(
+    () =>
+      getPlanBadges({
+        plans: generatedPlans,
+        objectiveNames,
+        targetMix: latestOptimization?.settings?.target_mix ?? null,
+      }),
+    [generatedPlans, objectiveNames, latestOptimization?.settings?.target_mix]
+  );
   const planRankOptions = useMemo(
     () => generatedPlans.map((plan) => ({ rank: plan.rank })),
     [generatedPlans]
@@ -939,6 +949,7 @@ export function PlanGalleryPage({
                 {generatedPlans.map((plan, index) => {
                   const mix = computeMix(plan);
                   const isActive = index === activePlanIndex;
+                  const badges = planBadgesByIndex[index] ?? [];
                   return (
                     <button
                       key={`plan-card-${index}`}
@@ -948,6 +959,19 @@ export function PlanGalleryPage({
                       aria-pressed={isActive}
                     >
                       <span className="plan-card__title">Plan {index + 1}</span>
+                      {badges.length > 0 && (
+                        <div className="plan-card__badges" aria-label={`Plan ${index + 1} badges`}>
+                          {badges.map((badge) => (
+                            <span
+                              key={badge.label}
+                              className={`plan-badge plan-badge--${badge.variant ?? 'neutral'}`}
+                              title={badge.description}
+                            >
+                              {badge.label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       <div className="plan-card__mix">
                         <span>Res {mix.residential.toFixed(0)}%</span>
                         <span>Com {mix.commercial.toFixed(0)}%</span>

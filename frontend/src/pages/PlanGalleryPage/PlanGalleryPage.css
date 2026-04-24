@@ -279,6 +279,52 @@
   color: var(--color-text-primary);
 }
 
+.plan-card__badges {
+  margin-top: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.plan-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: var(--radius-md);
+  padding: 0.16rem 0.42rem;
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: var(--font-weight-semibold);
+  color: rgba(226, 232, 240, 0.9);
+  background: rgba(148, 163, 184, 0.12);
+  overflow-wrap: anywhere;
+}
+
+.plan-badge--success {
+  border-color: rgba(79, 255, 167, 0.32);
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.plan-badge--info {
+  border-color: rgba(59, 199, 245, 0.35);
+  color: #bae6fd;
+  background: rgba(14, 165, 233, 0.14);
+}
+
+.plan-badge--warning {
+  border-color: rgba(255, 184, 108, 0.36);
+  color: #fed7aa;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.plan-badge--neutral {
+  border-color: rgba(148, 163, 184, 0.3);
+  color: rgba(226, 232, 240, 0.86);
+  background: rgba(148, 163, 184, 0.12);
+}
+
 .plan-card__mix {
   margin-top: var(--space-2);
   display: grid;
