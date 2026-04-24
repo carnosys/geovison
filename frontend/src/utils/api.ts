@@ -9,6 +9,10 @@ import {
   SpatialOptimizationResponse,
   ExplainSpatialAssignmentRequest,
   SpatialAssignmentExplanation,
+  SavedMapCreatePayload,
+  SavedMapListResponse,
+  SavedMapResponse,
+  SavedMapUpdatePayload,
 } from '../types';
 
 // Use Vite env variable pattern instead of Node's `process.env`.
@@ -127,6 +131,9 @@ class ApiClient {
         }
 
         try {
+          if (!responseText.trim()) {
+            return undefined as T;
+          }
           return JSON.parse(responseText) as T;
         } catch (parseError: any) {
           const shouldRetry = index < baseCandidates.length - 1;
@@ -271,6 +278,45 @@ class ApiClient {
     return this.request<SpatialAssignmentExplanation>('/spatial/explain-assignment', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  }
+
+  async saveGeneratedMap(payload: SavedMapCreatePayload): Promise<SavedMapResponse> {
+    return this.request<SavedMapResponse>('/saved-maps', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listSavedMaps(params?: { limit?: number; offset?: number }): Promise<SavedMapListResponse> {
+    const query = new URLSearchParams();
+    if (typeof params?.limit === 'number') {
+      query.set('limit', String(params.limit));
+    }
+    if (typeof params?.offset === 'number') {
+      query.set('offset', String(params.offset));
+    }
+    const suffix = query.toString().length > 0 ? `?${query.toString()}` : '';
+    return this.request<SavedMapListResponse>(`/saved-maps${suffix}`);
+  }
+
+  async getSavedMap(savedMapId: number): Promise<SavedMapResponse> {
+    return this.request<SavedMapResponse>(`/saved-maps/${savedMapId}`);
+  }
+
+  async updateSavedMap(
+    savedMapId: number,
+    payload: SavedMapUpdatePayload
+  ): Promise<SavedMapResponse> {
+    return this.request<SavedMapResponse>(`/saved-maps/${savedMapId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteSavedMap(savedMapId: number): Promise<void> {
+    await this.request<void>(`/saved-maps/${savedMapId}`, {
+      method: 'DELETE',
     });
   }
 

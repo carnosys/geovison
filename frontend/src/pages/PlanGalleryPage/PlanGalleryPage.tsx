@@ -17,16 +17,26 @@ import type {
   Metrics,
   LandUseZone,
   ReferenceMapLayerVisibility,
+  SavedMapListItem,
   SpatialOverlayLayerKey,
   SpatialOverlayVisibility,
   SpatialAssignmentExplanation,
   SpatialOptimizationPlan,
+  SpatialOptimizationResponse,
 } from '../../types';
 import { getOverlayCandidatePlanId, resolveOverlayPlanId } from '../../utils/overlayPlanResolver';
 import { toast } from 'sonner';
 import { usePlannerSettings } from '../../context/PlannerSettingsContext';
 import { usePlannerWorkspace } from '../../context/PlannerWorkspaceContext';
 import { apiClient } from '../../utils/api';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
 import './PlanGalleryPage.css';
 
 /** Props for the PlanGalleryPage component */
@@ -167,6 +177,16 @@ function formatPercentScore(value: number | null | undefined): string {
   return `${(value * 100).toFixed(0)}%`;
 }
 
+function buildDefaultSavedMapName(): string {
+  return `Generated Plans ${new Date().toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })}`;
+}
+
 /** Get metadata for an objective */
 function getObjectiveMeta(rawObjectiveName: string): { label: string; description: string } {
   const key = rawObjectiveName.trim().toLowerCase();
@@ -217,9 +237,11 @@ export function PlanGalleryPage({
     objectiveNames,
     activePlanIndex,
     latestOptimization,
+    loadedParcelFeatures,
     loadedFeatureById,
     totalLoadedParcels,
     registerLoadedParcelFeatures,
+    storeOptimizationResult,
     setActivePlanIndex,
   } = usePlannerWorkspace();
   
@@ -272,6 +294,99 @@ export function PlanGalleryPage({
     null
   );
   const assignmentRequestIdRef = useRef(0);
+  const [isSaveDialogOpen, setIsSaveDialogOpen] = useState(false);
+  const [saveMapName, setSaveMapName] = useState('');
+  const [saveMapDescription, setSaveMapDescription] = useState('');
+  const [saveMapSelectedRank, setSaveMapSelectedRank] = useState('');
+  const [saveMapError, setSaveMapError] = useState<string | null>(null);
+  const [isSavingMap, setIsSavingMap] = useState(false);
+  const [showSavedPlansPanel, setShowSavedPlansPanel] = useState(false);
+  const [savedMaps, setSavedMaps] = useState<SavedMapListItem[]>([]);
+  const [savedMapsTotal, setSavedMapsTotal] = useState(0);
+  const [isLoadingSavedMaps, setIsLoadingSavedMaps] = useState(false);
+  const [savedMapsError, setSavedMapsError] = useState<string | null>(null);
+  const [openingSavedMapId, setOpeningSavedMapId] = useState<number | null>(null);
+  const [deletingSavedMapId, setDeletingSavedMapId] = useState<number | null>(null);
+  const [loadedSavedMapName, setLoadedSavedMapName] = useState<string | null>(null);
+
+  const canSaveMap = generatedPlans.length > 0;
+  const planRankOptions = useMemo(
+    () => generatedPlans.map((plan) => ({ rank: plan.rank })),
+    [generatedPlans]
+  );
+
+  const optimizationResultForSave = useMemo<SpatialOptimizationResponse | null>(() => {
+    if (generatedPlans.length === 0) {
+      return null;
+    }
+
+    return {
+      parcel_count: latestOptimization?.parcelCount ?? generatedPlans[0]?.assignments.length ?? 0,
+      objective_names: objectiveNames,
+      plans: generatedPlans,
+      warnings: latestOptimization?.warnings ?? [],
+      debug_timeline: latestOptimization?.debugTimeline ?? [],
+      settings:
+        latestOptimization?.settings ?? {
+          num_output_plans: generatedPlans.length,
+          population_size: 0,
+          generations: 0,
+          include_adjacency: false,
+          adjacency_predicate: 'intersects',
+          target_mix: {},
+        },
+    };
+  }, [generatedPlans, latestOptimization, objectiveNames]);
+
+  const inputParcelsForSave = useMemo(() => {
+    const seenParcelIds = new Set<string>();
+    const nextFeatures: any[] = [];
+
+    // Prefer the exact parcels referenced by generated plan assignments.
+    for (const plan of generatedPlans) {
+      for (const assignment of plan.assignments) {
+        const parcelId = String(assignment.parcel_id || '');
+        if (!parcelId || seenParcelIds.has(parcelId)) {
+          continue;
+        }
+        const feature = loadedFeatureById.get(parcelId);
+        if (!feature) {
+          continue;
+        }
+        seenParcelIds.add(parcelId);
+        nextFeatures.push(feature);
+      }
+    }
+
+    if (nextFeatures.length > 0) {
+      return nextFeatures;
+    }
+
+    // Fallback: trim to the optimization parcel_count if available.
+    if (Array.isArray(loadedParcelFeatures) && loadedParcelFeatures.length > 0) {
+      const expectedCount = latestOptimization?.parcelCount ?? loadedParcelFeatures.length;
+      return loadedParcelFeatures.slice(0, Math.max(1, expectedCount));
+    }
+
+    return nextFeatures;
+  }, [generatedPlans, latestOptimization?.parcelCount, loadedFeatureById, loadedParcelFeatures]);
+
+  const loadSavedMaps = useCallback(async () => {
+    setIsLoadingSavedMaps(true);
+    setSavedMapsError(null);
+    try {
+      const response = await apiClient.listSavedMaps({ limit: 50, offset: 0 });
+      setSavedMaps(response.items ?? []);
+      setSavedMapsTotal(response.total ?? 0);
+    } catch (error: any) {
+      const message =
+        typeof error?.message === 'string' ? error.message : 'Failed to load saved maps.';
+      setSavedMapsError(message);
+      toast.error(message);
+    } finally {
+      setIsLoadingSavedMaps(false);
+    }
+  }, []);
 
   useEffect(() => {
     assignmentRequestIdRef.current += 1;
@@ -281,6 +396,163 @@ export function PlanGalleryPage({
     setAssignmentExplanationMessage(null);
     setIsLoadingAssignmentExplanation(false);
   }, [selectedPlan]);
+
+  useEffect(() => {
+    if (!showSavedPlansPanel) {
+      return;
+    }
+    void loadSavedMaps();
+  }, [loadSavedMaps, showSavedPlansPanel]);
+
+  useEffect(() => {
+    if (!isSaveDialogOpen) {
+      return;
+    }
+
+    const selectedRank =
+      selectedPlan && typeof selectedPlan.rank === 'number' ? String(selectedPlan.rank) : '';
+    setSaveMapSelectedRank(selectedRank);
+    if (!saveMapName.trim()) {
+      setSaveMapName(`Saved Plan ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`);
+    }
+    setSaveMapError(null);
+  }, [isSaveDialogOpen, saveMapName, selectedPlan]);
+
+  const handleSaveMap = useCallback(async (options?: { quickSave?: boolean }) => {
+    const trimmedName = options?.quickSave
+      ? buildDefaultSavedMapName()
+      : saveMapName.trim();
+    if (!trimmedName) {
+      const message = 'Map name is required.';
+      setSaveMapError(message);
+      toast.error(message);
+      return;
+    }
+
+    if (!optimizationResultForSave) {
+      const message = 'No generated optimization result is available to save.';
+      setSaveMapError(message);
+      toast.error(message);
+      return;
+    }
+
+    if (!Array.isArray(inputParcelsForSave) || inputParcelsForSave.length === 0) {
+      const message = 'No parcel features are loaded for this optimization result.';
+      setSaveMapError(message);
+      toast.error(message);
+      return;
+    }
+
+    setIsSavingMap(true);
+    setSaveMapError(null);
+
+    try {
+      const selectedRank =
+        options?.quickSave
+          ? selectedPlan?.rank ?? null
+          : saveMapSelectedRank.trim().length > 0
+            ? Number(saveMapSelectedRank)
+            : selectedPlan?.rank ?? null;
+
+      await apiClient.saveGeneratedMap({
+        name: trimmedName,
+        description: options?.quickSave ? null : saveMapDescription.trim() || null,
+        selected_plan_rank: Number.isFinite(selectedRank as number)
+          ? (selectedRank as number)
+          : null,
+        input_parcels: inputParcelsForSave,
+        optimization_result: optimizationResultForSave,
+      });
+
+      toast.success('Saved map successfully.');
+      setIsSaveDialogOpen(false);
+      setShowSavedPlansPanel(true);
+      await loadSavedMaps();
+    } catch (error: any) {
+      const message = typeof error?.message === 'string' ? error.message : 'Failed to save map.';
+      setSaveMapError(message);
+      toast.error(message);
+    } finally {
+      setIsSavingMap(false);
+    }
+  }, [
+    inputParcelsForSave,
+    loadSavedMaps,
+    optimizationResultForSave,
+    saveMapDescription,
+    saveMapName,
+    saveMapSelectedRank,
+    selectedPlan,
+  ]);
+
+  const handleOpenSavedMap = useCallback(
+    async (savedMapId: number) => {
+      setOpeningSavedMapId(savedMapId);
+      try {
+        const savedMap = await apiClient.getSavedMap(savedMapId);
+        const optimizationResult = savedMap.optimization_result as SpatialOptimizationResponse;
+
+        if (
+          !optimizationResult ||
+          !Array.isArray(optimizationResult.plans) ||
+          optimizationResult.plans.length === 0
+        ) {
+          toast.error('Saved map does not contain valid optimization plans.');
+          return;
+        }
+
+        if (Array.isArray(savedMap.input_parcels) && savedMap.input_parcels.length > 0) {
+          registerLoadedParcelFeatures(savedMap.input_parcels);
+        }
+
+        storeOptimizationResult(optimizationResult);
+
+        let restoredPlanIndex = 0;
+        if (typeof savedMap.selected_plan_rank === 'number') {
+          const matchedIndex = optimizationResult.plans.findIndex(
+            (plan) => Number(plan.rank) === Number(savedMap.selected_plan_rank)
+          );
+          if (matchedIndex >= 0) {
+            restoredPlanIndex = matchedIndex;
+          }
+        }
+        setActivePlanIndex(restoredPlanIndex);
+
+        setLoadedSavedMapName(savedMap.name);
+        toast.success(`Loaded saved map "${savedMap.name}".`);
+      } catch (error: any) {
+        const message =
+          typeof error?.message === 'string' ? error.message : 'Failed to open saved map.';
+        toast.error(message);
+      } finally {
+        setOpeningSavedMapId(null);
+      }
+    },
+    [registerLoadedParcelFeatures, setActivePlanIndex, storeOptimizationResult]
+  );
+
+  const handleDeleteSavedMap = useCallback(
+    async (savedMapId: number) => {
+      const confirmDelete = window.confirm('Delete this saved map?');
+      if (!confirmDelete) {
+        return;
+      }
+
+      setDeletingSavedMapId(savedMapId);
+      try {
+        await apiClient.deleteSavedMap(savedMapId);
+        toast.success('Saved map deleted.');
+        await loadSavedMaps();
+      } catch (error: any) {
+        const message =
+          typeof error?.message === 'string' ? error.message : 'Failed to delete saved map.';
+        toast.error(message);
+      } finally {
+        setDeletingSavedMapId(null);
+      }
+    },
+    [loadSavedMaps]
+  );
 
   const handlePlanParcelHover = useCallback(
     (apn: string | null) => {
@@ -627,8 +899,35 @@ export function PlanGalleryPage({
                 Browse generated plans, visualize allocations on map, and compare outcomes.
               </p>
             </div>
-            <span className="gallery-header__count">Plans: {generatedPlans.length}</span>
+            <div className="gallery-header__right">
+              <span className="gallery-header__count">Plans: {generatedPlans.length}</span>
+              <div className="gallery-header__actions">
+                <button
+                  type="button"
+                  className="gallery-header__action-btn"
+                  disabled={!canSaveMap || isSavingMap}
+                  onClick={() => {
+                    void handleSaveMap({ quickSave: true });
+                  }}
+                >
+                  {isSavingMap ? 'Saving...' : 'Save Map'}
+                </button>
+                <button
+                  type="button"
+                  className="gallery-header__action-btn"
+                  onClick={() => {
+                    setShowSavedPlansPanel((prev) => !prev);
+                  }}
+                >
+                  {showSavedPlansPanel ? 'Hide Saved Plans' : 'View Saved Plans'}
+                </button>
+              </div>
+            </div>
           </div>
+
+          {loadedSavedMapName && (
+            <div className="saved-load-banner">Loaded from saved maps: {loadedSavedMapName}</div>
+          )}
 
           {generatedPlans.length === 0 ? (
             <div className="empty-plans">
@@ -660,6 +959,77 @@ export function PlanGalleryPage({
                 })}
               </div>
             </div>
+          )}
+
+          {showSavedPlansPanel && (
+            <section className="saved-plans-panel">
+              <div className="saved-plans-panel__header">
+                <h2>Saved Plans</h2>
+                <div className="saved-plans-panel__meta">Total: {savedMapsTotal}</div>
+              </div>
+
+              {isLoadingSavedMaps ? (
+                <p className="saved-plans-panel__state">Loading saved plans...</p>
+              ) : savedMapsError ? (
+                <p className="saved-plans-panel__state">{savedMapsError}</p>
+              ) : savedMaps.length === 0 ? (
+                <p className="saved-plans-panel__state">No saved plans yet.</p>
+              ) : (
+                <div className="saved-plans-list">
+                  {savedMaps.map((savedMap) => {
+                    const updatedAt = savedMap.updated_at || savedMap.created_at;
+                    const updatedDate = new Date(updatedAt);
+                    return (
+                      <article key={savedMap.id} className="saved-plan-card">
+                        <div className="saved-plan-card__content">
+                          <div className="saved-plan-card__title-row">
+                            <h3>{savedMap.name}</h3>
+                            <span>
+                              {Number.isNaN(updatedDate.valueOf())
+                                ? updatedAt
+                                : formatTimestamp(updatedDate)}
+                            </span>
+                          </div>
+                          {savedMap.description && <p>{savedMap.description}</p>}
+                          <div className="saved-plan-card__meta">
+                            <span>Parcels: {savedMap.parcel_count}</span>
+                            <span>Plans: {savedMap.plan_count}</span>
+                            <span>
+                              Selected rank:{' '}
+                              {savedMap.selected_plan_rank === null
+                                ? 'None'
+                                : savedMap.selected_plan_rank}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="saved-plan-card__actions">
+                          <button
+                            type="button"
+                            className="saved-plan-btn"
+                            disabled={openingSavedMapId === savedMap.id}
+                            onClick={() => {
+                              void handleOpenSavedMap(savedMap.id);
+                            }}
+                          >
+                            {openingSavedMapId === savedMap.id ? 'Opening...' : 'Open'}
+                          </button>
+                          <button
+                            type="button"
+                            className="saved-plan-btn saved-plan-btn--danger"
+                            disabled={deletingSavedMapId === savedMap.id}
+                            onClick={() => {
+                              void handleDeleteSavedMap(savedMap.id);
+                            }}
+                          >
+                            {deletingSavedMapId === savedMap.id ? 'Deleting...' : 'Delete'}
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           )}
         </header>
 
@@ -942,6 +1312,79 @@ export function PlanGalleryPage({
             )}
           </aside>
         </div>
+
+        <Dialog open={isSaveDialogOpen} onOpenChange={setIsSaveDialogOpen}>
+          <DialogContent className="save-map-dialog">
+            <DialogHeader>
+              <DialogTitle>Save Generated Plans</DialogTitle>
+              <DialogDescription>
+                Save the current optimization result to your saved plans.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="save-map-dialog__form">
+              <label className="save-map-dialog__field">
+                <span>Map name</span>
+                <input
+                  className="save-map-dialog__input"
+                  value={saveMapName}
+                  onChange={(event) => setSaveMapName(event.target.value)}
+                  placeholder="Scenario name"
+                />
+              </label>
+
+              <label className="save-map-dialog__field">
+                <span>Description (optional)</span>
+                <textarea
+                  className="save-map-dialog__textarea"
+                  value={saveMapDescription}
+                  onChange={(event) => setSaveMapDescription(event.target.value)}
+                  rows={3}
+                  placeholder="Short notes about this run"
+                />
+              </label>
+
+              <label className="save-map-dialog__field">
+                <span>Selected plan rank (optional)</span>
+                <select
+                  className="save-map-dialog__select"
+                  value={saveMapSelectedRank}
+                  onChange={(event) => setSaveMapSelectedRank(event.target.value)}
+                >
+                  <option value="">Use current selection</option>
+                  {planRankOptions.map((option) => (
+                    <option key={option.rank} value={String(option.rank)}>
+                      Rank {option.rank}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {saveMapError && <p className="save-map-dialog__error">{saveMapError}</p>}
+            </div>
+
+            <DialogFooter>
+              <button
+                type="button"
+                className="save-map-dialog__btn save-map-dialog__btn--secondary"
+                onClick={() => setIsSaveDialogOpen(false)}
+                disabled={isSavingMap}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="save-map-dialog__btn save-map-dialog__btn--primary"
+                onClick={() => {
+                  void handleSaveMap();
+                }}
+                disabled={isSavingMap}
+              >
+                {isSavingMap ? 'Saving...' : 'Save'}
+              </button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </DashboardLayout>
   );

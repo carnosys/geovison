@@ -62,6 +62,7 @@ from agent.zoning_agent.zoning_lookup import ZONING_PARAMS
 from config import get_settings
 from routers.auth import router as auth_router
 from routers.orchestrator import router as orchestrator_router
+from routers.saved_maps import router as saved_maps_router
 from services.redis_store import get_redis_store
 from services.assignment_explainer import explain_assignment
 from services.spatial_cache import (
@@ -119,6 +120,8 @@ app.include_router(orchestrator_router)
 
 # Mount authentication routes (register/login/logout).
 app.include_router(auth_router)
+app.include_router(saved_maps_router)
+app.include_router(saved_maps_router, prefix="/api", include_in_schema=False)
 
 _rag: Optional[RagService] = None
 _rag_unavailable_reason: Optional[str] = None

@@ -279,6 +279,44 @@ export interface SpatialOptimizationResponse {
   };
 }
 
+export interface SavedMapCreatePayload {
+  name: string;
+  description?: string | null;
+  selected_plan_rank?: number | null;
+  input_parcels: any[];
+  optimization_result: SpatialOptimizationResponse;
+}
+
+export interface SavedMapUpdatePayload {
+  name?: string;
+  description?: string | null;
+  selected_plan_rank?: number | null;
+}
+
+export interface SavedMapListItem {
+  id: number;
+  name: string;
+  description: string | null;
+  parcel_count: number;
+  plan_count: number;
+  selected_plan_rank: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SavedMapResponse extends SavedMapListItem {
+  user_id: number;
+  input_parcels: any[];
+  optimization_result: SpatialOptimizationResponse;
+}
+
+export interface SavedMapListResponse {
+  items: SavedMapListItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface UserAccountSettings {
   fullName: string;
   plannerRole: string;

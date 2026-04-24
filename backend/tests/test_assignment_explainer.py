@@ -183,6 +183,42 @@ class TestAssignmentExplainerRoute(unittest.TestCase):
         self.assertIn("warnings", payload)
         self.assertIn("scores", payload)
 
+    def test_low_score_assignment_is_explained_as_tradeoff_not_close_match(self) -> None:
+        result = explain_assignment(
+            parcel_properties={
+                "APN": "3351200300",
+                "residential": 0.72,
+                "commercial": 0.0,
+                "industrial": 0.15,
+                "green": 0.35,
+                "environmental_risk": 0.20,
+                "is_steep": 1,
+                "in_esa": 1,
+            },
+            assigned_use="commercial",
+            target_mix={
+                "residential": 0.35,
+                "commercial": 0.25,
+                "industrial": 0.10,
+                "green": 0.30,
+            },
+        )
+
+        joined_reasons = " ".join(result["reasons"]).lower()
+        joined_warnings = " ".join(result["warnings"]).lower()
+
+        self.assertEqual(result["assigned_use"], "commercial")
+        self.assertEqual(result["best_suitability_use"], "residential")
+        self.assertAlmostEqual(result["scores"]["assigned_use_score"], 0.0)
+        self.assertAlmostEqual(result["scores"]["environmental_risk"], 0.20)
+
+        self.assertIn("plan-level land-use mix", joined_reasons)
+        self.assertIn("trade-off", joined_warnings)
+        self.assertIn("residential is the stronger option", joined_warnings)
+
+        # Most important: it should NOT falsely claim commercial is close to best.
+        self.assertNotIn("close to the best suitability option", joined_reasons)    
+
 
 if __name__ == "__main__":
     unittest.main()
