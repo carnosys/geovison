@@ -6,6 +6,7 @@ import { ExplanationDrawer } from '../../components/copilot/ExplanationDrawer';
 import { DeckGLMap } from '../../components/map/DeckGLMap/DeckGLMap';
 import { BarChart3, Map as MapIcon } from 'lucide-react';
 import type { LandUseAssignment, ParcelSuitabilityScores } from '../../types';
+import '../../components/copilot/CopilotStyles.css';
 
 const PARCEL_GEOJSON_URL = '/parcels_env_risk_clipped.geojson';
 const FALLBACK_GEOJSON_URL = '/parcels_env_risk.geojson';
@@ -105,22 +106,9 @@ export function CopilotPage() {
   const hasExplanations = explanations.length > 0;
 
   return (
-    <div style={{
-      display: 'flex',
-      height: '100%',
-      background: '#0A1630',
-      gap: 0,
-      overflow: 'hidden',
-    }}>
+    <div className="copilot-page">
       {/* Left: Chat Panel */}
-      <div style={{
-        width: 380,
-        flexShrink: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        padding: '16px',
-        borderRight: '1px solid rgba(255,255,255,0.06)',
-      }}>
+      <div className="copilot-left-panel">
         <CopilotChatPanel
           messages={messages}
           isStreaming={isStreaming}
@@ -131,14 +119,9 @@ export function CopilotPage() {
       </div>
 
       {/* Right: Map + Results */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div className="copilot-right-panel">
         {/* Tab bar */}
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: 0,
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
-          padding: '0 16px',
-          flexShrink: 0,
-        }}>
+        <div className="copilot-tab-bar">
           {([
             { id: 'map',     icon: MapIcon,  label: 'Live Map' },
             { id: 'results', icon: BarChart3, label: 'Agent Results' },
@@ -146,80 +129,50 @@ export function CopilotPage() {
             <button
               key={tab.id}
               onClick={() => setRightTab(tab.id)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 6,
-                padding: '12px 16px',
-                background: 'none', border: 'none', cursor: 'pointer',
-                borderBottom: `2px solid ${rightTab === tab.id ? '#4FFFA7' : 'transparent'}`,
-                color: rightTab === tab.id ? '#4FFFA7' : '#555',
-                fontSize: 12, fontWeight: 500,
-                transition: 'all 0.2s',
-              }}
+              className={`copilot-tab ${rightTab === tab.id ? 'active' : ''}`}
             >
-              <tab.icon size={14} />
+              <tab.icon size={16} />
               {tab.label}
             </button>
           ))}
 
           {hasExplanations && (
-            <button
-              onClick={() => setShowExplanation(true)}
-              style={{
-                marginLeft: 'auto',
-                padding: '6px 14px',
-                background: 'rgba(180,142,255,0.12)',
-                border: '1px solid rgba(180,142,255,0.3)',
-                borderRadius: 6,
-                color: '#B48EFF', fontSize: 11, cursor: 'pointer',
-              }}
-            >
+            <button className="copilot-action-btn" onClick={() => setShowExplanation(true)}>
               View Risk Explanation
             </button>
           )}
 
           {selectedParcelIds.length > 0 && (
-            <div style={{
-              marginLeft: hasExplanations ? 8 : 'auto',
-              padding: '4px 10px',
-              background: 'rgba(79,255,167,0.08)',
-              border: '1px solid rgba(79,255,167,0.2)',
-              borderRadius: 12, fontSize: 11, color: '#4FFFA7',
-            }}>
+            <div className="copilot-selection-badge" style={{ marginLeft: hasExplanations ? 12 : 'auto' }}>
               {selectedParcelIds.length} parcel{selectedParcelIds.length !== 1 ? 's' : ''} selected
             </div>
           )}
         </div>
 
         {/* Content */}
-        <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
+        <div className="copilot-content">
           {/* Map tab */}
-          <div style={{
-            position: 'absolute', inset: 0,
-            display: rightTab === 'map' ? 'block' : 'none',
-          }}>
-            <DeckGLMap
-              geoJsonUrl={PARCEL_GEOJSON_URL}
-              fallbackGeoJsonUrl={FALLBACK_GEOJSON_URL}
-              scoresById={scoresById}
-              colorMode={colorMode}
-              landUsePlanByParcel={landUsePlanByParcel}
-              selectedParcelIds={selectedParcelIds}
-              onParcelSelect={handleParcelSelect}
-              onBulkParcelSelect={handleBulkSelect}
-              onFeaturesLoaded={handleFeaturesLoaded}
-              enableRightDragBulkSelect
-              autoFitToData
-            />
+          <div className={`copilot-tab-content ${rightTab === 'map' ? '' : 'hidden'}`}>
+            <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+              <DeckGLMap
+                geoJsonUrl={PARCEL_GEOJSON_URL}
+                fallbackGeoJsonUrl={FALLBACK_GEOJSON_URL}
+                scoresById={scoresById}
+                colorMode={colorMode}
+                landUsePlanByParcel={landUsePlanByParcel}
+                selectedParcelIds={selectedParcelIds}
+                onParcelSelect={handleParcelSelect}
+                onBulkParcelSelect={handleBulkSelect}
+                onFeaturesLoaded={handleFeaturesLoaded}
+                enableRightDragBulkSelect
+                autoFitToData
+              />
+            </div>
 
             {/* Selection hint overlay */}
             {selectedParcelIds.length === 0 && !isStreaming && messages.length === 0 && (
-              <div style={{
-                position: 'absolute', top: 16, left: '50%', transform: 'translateX(-50%)',
-                background: 'rgba(10,22,48,0.85)', backdropFilter: 'blur(8px)',
-                border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8,
-                padding: '8px 16px', fontSize: 12, color: '#888',
-                pointerEvents: 'none',
-              }}>
+              <div className="copilot-hint-overlay">
+                <span className="copilot-hint-pulse" />
                 Right-click drag to select parcels, then ask a question
               </div>
             )}
@@ -227,11 +180,7 @@ export function CopilotPage() {
 
           {/* Results tab */}
           {rightTab === 'results' && (
-            <div style={{
-              position: 'absolute', inset: 0,
-              overflowY: 'auto', padding: 16,
-              display: 'flex', flexDirection: 'column', gap: 16,
-            }}>
+            <div className="copilot-results-panel">
               {agentSteps.length === 0 ? (
                 <EmptyResultsState />
               ) : (
@@ -259,14 +208,10 @@ export function CopilotPage() {
 
 function EmptyResultsState() {
   return (
-    <div style={{
-      flex: 1, display: 'flex', flexDirection: 'column',
-      alignItems: 'center', justifyContent: 'center',
-      color: '#444', gap: 12,
-    }}>
-      <BarChart3 size={36} color="#2a3a55" />
-      <div style={{ fontSize: 13 }}>Agent results will appear here</div>
-      <div style={{ fontSize: 11, color: '#333' }}>Ask a question in the chat panel to get started</div>
+    <div className="copilot-empty-results">
+      <BarChart3 size={48} color="#1a2f4d" />
+      <div className="copilot-empty-results-title">Agent results will appear here</div>
+      <div className="copilot-empty-results-subtitle">Ask a question in the chat panel to get started</div>
     </div>
   );
 }
@@ -284,29 +229,17 @@ function LandUseSummary({ plan }: { plan: Array<{ parcel_id: string; use_label: 
   };
 
   return (
-    <div style={{
-      background: 'rgba(255,255,255,0.03)',
-      border: '1px solid rgba(255,255,255,0.07)',
-      borderRadius: 12, padding: '16px 20px',
-    }}>
-      <div style={{ fontSize: 11, color: '#666', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 12 }}>
-        Optimized Land-Use Plan
-      </div>
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+    <div className="copilot-land-use-card">
+      <div className="copilot-land-use-title">Optimized Land-Use Plan</div>
+      <div className="copilot-land-use-grid">
         {Object.entries(counts).map(([use, count]) => (
-          <div key={use} style={{
-            padding: '8px 14px', borderRadius: 8,
-            background: `${colors[use] ?? '#888'}15`,
-            border: `1px solid ${colors[use] ?? '#888'}30`,
-          }}>
-            <div style={{ fontSize: 20, fontWeight: 700, color: colors[use] ?? '#888' }}>{count}</div>
-            <div style={{ fontSize: 11, color: '#888', textTransform: 'capitalize' }}>{use}</div>
+          <div key={use} className="copilot-land-use-item" style={{ background: `${colors[use] ?? '#888'}15`, border: `1px solid ${colors[use] ?? '#888'}30` }}>
+            <div className="copilot-land-use-count" style={{ color: colors[use] ?? '#888' }}>{count}</div>
+            <div className="copilot-land-use-label">{use}</div>
           </div>
         ))}
       </div>
-      <div style={{ fontSize: 11, color: '#444', marginTop: 10 }}>
-        Applied to map · switch to Live Map tab to view
-      </div>
+      <div className="copilot-land-use-footer">Applied to map · switch to Live Map tab to view</div>
     </div>
   );
 }

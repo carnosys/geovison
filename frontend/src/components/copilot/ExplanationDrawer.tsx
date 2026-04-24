@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { RiskExplanation, RiskContribution } from '../../types';
 import { apiClient } from '../../utils/api';
+import './CopilotStyles.css';
 
 const HAZARD_FLAGS = [
   { key: 'has_flood',        label: '100-yr Floodplain' },
@@ -69,43 +70,27 @@ export function ExplanationDrawer({
   const mergedFlags = { ...effectiveFlags, ...whatIf };
 
   return (
-    <div style={{
-      position: 'fixed', right: 0, top: 0, bottom: 0, width: 360,
-      background: '#0f1c30',
-      border: '1px solid rgba(255,255,255,0.08)',
-      borderRight: 'none',
-      zIndex: 1000,
-      display: 'flex', flexDirection: 'column',
-      boxShadow: '-8px 0 32px rgba(0,0,0,0.4)',
-    }}>
+    <div className="copilot-drawer">
       {/* Header */}
-      <div style={{
-        padding: '16px 20px',
-        borderBottom: '1px solid rgba(255,255,255,0.07)',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      }}>
+      <div className="copilot-drawer-header">
         <div>
-          <div style={{ fontSize: 14, fontWeight: 600, color: '#e0e0e0' }}>Risk Explanation</div>
-          <div style={{ fontSize: 11, color: '#555', marginTop: 2 }}>
+          <div className="copilot-drawer-title">Risk Explanation</div>
+          <div className="copilot-drawer-subtitle">
             Factor attribution · What-if analysis
           </div>
         </div>
-        <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#666' }}>
-          <X size={18} />
+        <button className="copilot-drawer-close" onClick={onClose}>
+          <X size={20} />
         </button>
       </div>
 
       {/* Parcel selector */}
       {explanations.length > 1 && (
-        <div style={{ padding: '10px 20px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+        <div className="copilot-drawer-selector">
           <select
             value={selectedIdx}
             onChange={e => { setSelectedIdx(Number(e.target.value)); setWhatIf({}); setCfResult(null); }}
-            style={{
-              width: '100%', background: 'rgba(255,255,255,0.06)',
-              border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6,
-              color: '#ccc', padding: '6px 10px', fontSize: 12,
-            }}
+            className="copilot-drawer-select"
           >
             {explanations.map((ex, i) => (
               <option key={ex.parcel_id} value={i}>Parcel {ex.parcel_id}</option>
@@ -114,22 +99,17 @@ export function ExplanationDrawer({
         </div>
       )}
 
-      <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <div className="copilot-drawer-content">
         {/* Score summary */}
-        <div style={{
-          background: 'rgba(255,255,255,0.03)', borderRadius: 10,
-          padding: '14px 16px', border: '1px solid rgba(255,255,255,0.06)',
-        }}>
-          <div style={{ fontSize: 11, color: '#666', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 1 }}>
-            Risk Score
-          </div>
+        <div className="copilot-score-card">
+          <div className="copilot-score-label">Risk Score</div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-            <span style={{ fontSize: 36, fontWeight: 700, color: riskColor(explanation.total_rule_score) }}>
+            <span className="copilot-score-value" style={{ color: riskColor(explanation.total_rule_score) }}>
               {explanation.total_rule_score.toFixed(0)}
             </span>
-            <span style={{ fontSize: 13, color: '#666' }}>/100</span>
+            <span className="copilot-score-divider">/100</span>
             {explanation.xgb_risk_score !== undefined && explanation.xgb_risk_score !== null && (
-              <span style={{ fontSize: 11, color: '#555', marginLeft: 'auto' }}>
+              <span className="copilot-score-xgb">
                 XGBoost: {Number(explanation.xgb_risk_score).toFixed(1)}
               </span>
             )}
@@ -139,10 +119,8 @@ export function ExplanationDrawer({
 
         {/* Factor breakdown */}
         <div>
-          <div style={{ fontSize: 11, color: '#666', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 10 }}>
-            Factor Attribution
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="copilot-score-label">Factor Attribution</div>
+          <div className="copilot-factor-list">
             {explanation.contributions.map(c => (
               <FactorRow key={c.factor} contribution={c} />
             ))}
@@ -151,10 +129,8 @@ export function ExplanationDrawer({
 
         {/* What-if toggles */}
         <div>
-          <div style={{ fontSize: 11, color: '#666', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 10 }}>
-            What-If Scenario
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="copilot-score-label">What-If Scenario</div>
+          <div className="copilot-whatif-list">
             {HAZARD_FLAGS.map(({ key, label }) => {
               const currentVal = mergedFlags[key] ?? 0;
               const isActive = currentVal === 1;
@@ -162,16 +138,10 @@ export function ExplanationDrawer({
               return (
                 <div
                   key={key}
-                  style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    padding: '8px 12px', borderRadius: 8,
-                    background: changed ? 'rgba(255,184,108,0.08)' : 'rgba(255,255,255,0.03)',
-                    border: `1px solid ${changed ? 'rgba(255,184,108,0.25)' : 'rgba(255,255,255,0.06)'}`,
-                    cursor: 'pointer',
-                  }}
+                  className={`copilot-whatif-item ${changed ? 'changed' : 'default'}`}
                   onClick={() => handleToggle(key, isActive)}
                 >
-                  <span style={{ fontSize: 12, color: '#bbb' }}>{label}</span>
+                  <span className="copilot-whatif-label">{label}</span>
                   <ToggleSwitch active={isActive} changed={changed} />
                 </div>
               );
@@ -180,47 +150,34 @@ export function ExplanationDrawer({
 
           {Object.keys(whatIf).length > 0 && (
             <button
+              className={`copilot-whatif-btn ${isLoading ? 'disabled' : 'enabled'}`}
               onClick={handleRunCounterfactual}
               disabled={isLoading}
-              style={{
-                marginTop: 12, width: '100%',
-                background: 'rgba(255,184,108,0.15)',
-                border: '1px solid rgba(255,184,108,0.3)',
-                borderRadius: 8, padding: '10px', cursor: 'pointer',
-                color: '#FFB86C', fontSize: 12, fontWeight: 500,
-              }}
             >
               {isLoading ? 'Computing…' : 'Run What-If Analysis'}
             </button>
           )}
 
           {cfResult && (
-            <div style={{
-              marginTop: 12, padding: '14px 16px', borderRadius: 10,
-              background: 'rgba(255,255,255,0.04)',
-              border: '1px solid rgba(255,255,255,0.08)',
-            }}>
-              <div style={{ fontSize: 11, color: '#666', marginBottom: 8 }}>Counterfactual Result</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontSize: 11, color: '#666' }}>Original</div>
-                  <div style={{ fontSize: 22, fontWeight: 700, color: riskColor(cfResult.original_score) }}>
+            <div className="copilot-cf-result">
+              <div className="copilot-cf-title">Counterfactual Result</div>
+              <div className="copilot-cf-grid">
+                <div className="copilot-cf-item">
+                  <div className="copilot-cf-label">Original</div>
+                  <div className="copilot-cf-value" style={{ color: riskColor(cfResult.original_score) }}>
                     {cfResult.original_score.toFixed(0)}
                   </div>
                 </div>
-                <div style={{ fontSize: 20, color: '#444' }}>→</div>
-                <div>
-                  <div style={{ fontSize: 11, color: '#666' }}>Counterfactual</div>
-                  <div style={{ fontSize: 22, fontWeight: 700, color: riskColor(cfResult.counterfactual_score) }}>
+                <div className="copilot-cf-arrow">→</div>
+                <div className="copilot-cf-item">
+                  <div className="copilot-cf-label">Counterfactual</div>
+                  <div className="copilot-cf-value" style={{ color: riskColor(cfResult.counterfactual_score) }}>
                     {cfResult.counterfactual_score.toFixed(0)}
                   </div>
                 </div>
-                <div>
-                  <div style={{ fontSize: 11, color: '#666' }}>Change</div>
-                  <div style={{
-                    fontSize: 16, fontWeight: 700,
-                    color: cfResult.delta < 0 ? '#4FFFA7' : '#ff6b6b',
-                  }}>
+                <div className="copilot-cf-item">
+                  <div className="copilot-cf-label">Change</div>
+                  <div className={`copilot-cf-change ${cfResult.delta < 0 ? 'positive' : 'negative'}`}>
                     {cfResult.delta > 0 ? '+' : ''}{cfResult.delta.toFixed(0)}
                   </div>
                 </div>
@@ -235,28 +192,26 @@ export function ExplanationDrawer({
 
 function FactorRow({ contribution }: { contribution: RiskContribution }) {
   return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: 10,
-      opacity: contribution.active ? 1 : 0.4,
-    }}>
-      <div style={{
-        width: 8, height: 8, borderRadius: '50%',
-        background: contribution.active ? riskColor(contribution.contribution_pct * 4) : '#333',
-        flexShrink: 0,
-      }} />
-      <div style={{ fontSize: 11, color: '#bbb', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+    <div className={`copilot-factor-item ${contribution.active ? '' : 'inactive'}`}>
+      <div
+        className="copilot-factor-dot"
+        style={{ background: contribution.active ? riskColor(contribution.contribution_pct * 4) : '#3A4A6C' }}
+      />
+      <div className="copilot-factor-label">
         {contribution.label}
       </div>
-      <div style={{ fontSize: 11, color: '#666', flexShrink: 0 }}>
+      <div className="copilot-factor-weight">
         {contribution.weight * 100}%
       </div>
-      <div style={{ width: 60, height: 4, background: 'rgba(255,255,255,0.08)', borderRadius: 2, flexShrink: 0 }}>
+      <div className="copilot-factor-bar">
         {contribution.active && (
-          <div style={{
-            height: '100%', borderRadius: 2,
-            width: `${contribution.contribution_pct / 25 * 100}%`,
-            background: riskColor(contribution.contribution_pct * 4),
-          }} />
+          <div
+            className="copilot-factor-bar-fill"
+            style={{
+              width: `${contribution.contribution_pct / 25 * 100}%`,
+              background: riskColor(contribution.contribution_pct * 4),
+            }}
+          />
         )}
       </div>
     </div>
@@ -265,31 +220,28 @@ function FactorRow({ contribution }: { contribution: RiskContribution }) {
 
 function RiskBar({ value }: { value: number }) {
   return (
-    <div style={{ marginTop: 8, height: 5, background: 'rgba(255,255,255,0.07)', borderRadius: 3 }}>
-      <div style={{
-        height: '100%', borderRadius: 3,
-        width: `${Math.min(value, 100)}%`,
-        background: riskColor(value),
-        transition: 'width 0.6s ease',
-      }} />
+    <div className="copilot-score-bar">
+      <div
+        className="copilot-score-bar-fill"
+        style={{
+          width: `${Math.min(value, 100)}%`,
+          background: riskColor(value),
+        }}
+      />
     </div>
   );
 }
 
 function ToggleSwitch({ active, changed }: { active: boolean; changed: boolean }) {
   return (
-    <div style={{
-      width: 32, height: 18, borderRadius: 9,
-      background: active ? (changed ? '#FFB86C' : '#4FFFA7') : 'rgba(255,255,255,0.1)',
-      position: 'relative', transition: 'background 0.2s',
-      border: `1px solid ${active ? 'transparent' : 'rgba(255,255,255,0.15)'}`,
-    }}>
-      <div style={{
-        position: 'absolute', top: 2, left: active ? 14 : 2,
-        width: 12, height: 12, borderRadius: '50%',
-        background: active ? '#0A1630' : '#666',
-        transition: 'left 0.2s',
-      }} />
+    <div
+      className={`copilot-toggle ${
+        active ? (changed ? 'active-changed' : 'active-default') : 'inactive'
+      }`}
+    >
+      <div
+        className={`copilot-toggle-knob ${active ? 'active' : 'inactive'}`}
+      />
     </div>
   );
 }
