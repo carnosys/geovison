@@ -7,12 +7,15 @@ import {
   ParcelSuitabilityScore,
   SpatialOptimizeRequest,
   SpatialOptimizationResponse,
+  ExplainSpatialAssignmentRequest,
+  SpatialAssignmentExplanation,
 } from '../types';
 
 // Use Vite env variable pattern instead of Node's `process.env`.
 // Cast to `any` so we don't depend on Node typings in the frontend.
 const API_BASE_URL =
   (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000';
+const IS_DEV = Boolean((import.meta as any).env?.DEV);
 
 /**
  * API client for backend communication
@@ -34,6 +37,14 @@ class ApiClient {
       }
     };
 
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      const origin = window.location.origin.replace(/\/+$/, '');
+      if (IS_DEV && origin) {
+        pushCandidate(origin);
+        pushCandidate(`${origin}/api`);
+      }
+    }
+
     pushCandidate(this.baseUrl);
     if (this.baseUrl.endsWith('/api')) {
       pushCandidate(this.baseUrl.slice(0, -4));
@@ -43,8 +54,10 @@ class ApiClient {
 
     if (typeof window !== 'undefined' && window.location?.origin) {
       const origin = window.location.origin.replace(/\/+$/, '');
-      pushCandidate(origin);
-      pushCandidate(`${origin}/api`);
+      if (!IS_DEV) {
+        pushCandidate(origin);
+        pushCandidate(`${origin}/api`);
+      }
     }
 
     pushCandidate('http://localhost:8000');
@@ -252,6 +265,15 @@ class ApiClient {
     });
   }
 
+  async explainSpatialAssignment(
+    payload: ExplainSpatialAssignmentRequest
+  ): Promise<SpatialAssignmentExplanation> {
+    return this.request<SpatialAssignmentExplanation>('/spatial/explain-assignment', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   /**
    * Stream Copilot query as SSE. Returns raw Response for streaming.
    * Caller reads response.body as ReadableStream.
@@ -319,5 +341,3 @@ export const apiClient = new ApiClient(API_BASE_URL);
 export function getSuitabilityScores(geojson: ParcelGeoJSONExport) {
   return apiClient.getSuitabilityScores(geojson);
 }
-
-

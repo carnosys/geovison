@@ -20,6 +20,7 @@ interface DeckGLMapProps {
     | 'dominant'
     | 'land_use_plan';
   onParcelSelect?: (apn: string, properties: any, feature: any) => void;
+  onParcelHover?: (apn: string | null, properties: any | null, feature: any | null) => void;
   onFeaturesLoaded?: (features: any[]) => void;
   selectedParcelIds?: string[];
   onBulkParcelSelect?: (parcelIds: string[], featureById: Map<string, any>) => void;
@@ -173,6 +174,7 @@ export function DeckGLMap({
   scoresById,
   colorMode,
   onParcelSelect,
+  onParcelHover,
   onFeaturesLoaded,
   selectedParcelIds = [],
   landUsePlanByParcel,
@@ -391,7 +393,19 @@ export function DeckGLMap({
         getLineWidth: [selectedParcelIds],
       },
       onHover: (info: any) => {
-        setHoveredParcelId(info.object ? info.object.apn : null);
+        if (info.object) {
+          const { apn, properties } = info.object;
+          const feature = { properties, geometry: { coordinates: [info.object.polygon] } };
+          setHoveredParcelId(apn);
+          if (onParcelHover) {
+            onParcelHover(apn, properties, feature);
+          }
+        } else {
+          setHoveredParcelId(null);
+          if (onParcelHover) {
+            onParcelHover(null, null, null);
+          }
+        }
       },
       onClick: (info: any) => {
         if (info.object && onParcelSelect) {
@@ -402,7 +416,7 @@ export function DeckGLMap({
     });
 
     return [osmTiles, parcelLayer];
-  }, [parcelPolygons, selectedParcelIds, onParcelSelect]);
+  }, [parcelPolygons, selectedParcelIds, onParcelHover, onParcelSelect]);
 
   const handleViewStateChange = useCallback(({ viewState }: { viewState: MapViewState }) => {
     setViewState(viewState);

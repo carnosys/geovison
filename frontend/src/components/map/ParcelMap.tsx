@@ -26,6 +26,7 @@ interface ParcelMapProps {
     | 'dominant'
     | 'land_use_plan';
   onParcelSelect?: (apn: string, properties: FeatureProperties, feature: any) => void;
+  onParcelHover?: (apn: string | null, properties: FeatureProperties | null, feature: any | null) => void;
   onFeaturesLoaded?: (features: any[]) => void;
   /** When true, only render features with a valid zoning property (default key 'ZONING_CODE'). */
   onlyWithZoning?: boolean;
@@ -786,6 +787,7 @@ export function ParcelMap({
   scoresById, 
   colorMode, 
   onParcelSelect, 
+  onParcelHover,
   onFeaturesLoaded,
   onlyWithZoning = false, 
   zoningProperty = 'ZONING_CODE', 
@@ -1046,16 +1048,22 @@ export function ParcelMap({
     if (!apn) return;
     layer.on('mouseover', () => {
       layer.setStyle({ weight: 2, color: '#4FFFA7' });
+      if (onParcelHover) {
+        onParcelHover(apn, props, feature);
+      }
     });
     layer.on('mouseout', () => {
       layer.setStyle(styleFeature(feature));
+      if (onParcelHover) {
+        onParcelHover(null, null, null);
+      }
     });
     layer.on('click', () => {
       if (onParcelSelect) {
         onParcelSelect(apn, props, feature);
       }
     });
-  }, [onParcelSelect, styleFeature]);
+  }, [onParcelHover, onParcelSelect, styleFeature]);
 
   // Rough center on San Diego; adjust zoom as needed
   const center: [number, number] = [32.8, -117.0];

@@ -7,7 +7,7 @@
  * @component
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DashboardLayout } from '../../layouts/DashboardLayout/DashboardLayout';
 import { ParcelMap } from '../../components/map/ParcelMap';
 import { DeckGLMap } from '../../components/map/DeckGLMap/DeckGLMap';
@@ -19,11 +19,14 @@ import type {
   ReferenceMapLayerVisibility,
   SpatialOverlayLayerKey,
   SpatialOverlayVisibility,
+  SpatialAssignmentExplanation,
   SpatialOptimizationPlan,
 } from '../../types';
 import { getOverlayCandidatePlanId, resolveOverlayPlanId } from '../../utils/overlayPlanResolver';
 import { toast } from 'sonner';
 import { usePlannerSettings } from '../../context/PlannerSettingsContext';
+import { usePlannerWorkspace } from '../../context/PlannerWorkspaceContext';
+import { apiClient } from '../../utils/api';
 import './PlanGalleryPage.css';
 
 /** Props for the PlanGalleryPage component */
@@ -32,10 +35,6 @@ interface PlanGalleryPageProps {
   simulationTime: number;
   zones: LandUseZone[];
   selectedRegion: string;
-  generatedPlans: SpatialOptimizationPlan[];
-  objectiveNames: string[];
-  activePlanIndex: number;
-  onActivePlanIndexChange: (index: number) => void;
 }
 
 const EMPTY_SCORES = new Map();
@@ -157,6 +156,17 @@ function toReadableObjectiveLabel(value: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+function formatAssignmentUseLabel(value: string): string {
+  return value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function formatPercentScore(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return 'N/A';
+  }
+  return `${(value * 100).toFixed(0)}%`;
+}
+
 /** Get metadata for an objective */
 function getObjectiveMeta(rawObjectiveName: string): { label: string; description: string } {
   const key = rawObjectiveName.trim().toLowerCase();
@@ -200,13 +210,18 @@ export function PlanGalleryPage({
   simulationTime,
   zones,
   selectedRegion,
-  generatedPlans,
-  objectiveNames,
-  activePlanIndex,
-  onActivePlanIndexChange,
 }: PlanGalleryPageProps) {
   const { settings } = usePlannerSettings();
-  const [totalParcels, setTotalParcels] = useState(0);
+  const {
+    generatedPlans,
+    objectiveNames,
+    activePlanIndex,
+    latestOptimization,
+    loadedFeatureById,
+    totalLoadedParcels,
+    registerLoadedParcelFeatures,
+    setActivePlanIndex,
+  } = usePlannerWorkspace();
   
   const selectedPlan =
     generatedPlans.length > 0
@@ -242,6 +257,98 @@ export function PlanGalleryPage({
   const overlayFallbackWarningsRef = useRef<Set<string>>(new Set());
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
   const { use3D, toggle: toggle3D } = use3DMapToggle();
+  const [hoveredPlanParcel, setHoveredPlanParcel] = useState<{
+    apn: string;
+    assignedUse: LandUseAssignment;
+  } | null>(null);
+  const [pinnedPlanParcel, setPinnedPlanParcel] = useState<{
+    apn: string;
+    assignedUse: LandUseAssignment | null;
+  } | null>(null);
+  const [assignmentExplanation, setAssignmentExplanation] =
+    useState<SpatialAssignmentExplanation | null>(null);
+  const [isLoadingAssignmentExplanation, setIsLoadingAssignmentExplanation] = useState(false);
+  const [assignmentExplanationMessage, setAssignmentExplanationMessage] = useState<string | null>(
+    null
+  );
+  const assignmentRequestIdRef = useRef(0);
+
+  useEffect(() => {
+    assignmentRequestIdRef.current += 1;
+    setHoveredPlanParcel(null);
+    setPinnedPlanParcel(null);
+    setAssignmentExplanation(null);
+    setAssignmentExplanationMessage(null);
+    setIsLoadingAssignmentExplanation(false);
+  }, [selectedPlan]);
+
+  const handlePlanParcelHover = useCallback(
+    (apn: string | null) => {
+      if (!apn) {
+        setHoveredPlanParcel(null);
+        return;
+      }
+
+      const assignedUse = selectedPlanAssignments.get(apn);
+      if (!assignedUse) {
+        setHoveredPlanParcel(null);
+        return;
+      }
+
+      setHoveredPlanParcel({ apn, assignedUse });
+    },
+    [selectedPlanAssignments]
+  );
+
+  const handlePlanParcelSelect = useCallback(
+    (apn: string, properties: any, feature: any) => {
+      const assignedUse = selectedPlanAssignments.get(apn);
+      const nextRequestId = assignmentRequestIdRef.current + 1;
+      assignmentRequestIdRef.current = nextRequestId;
+      setPinnedPlanParcel({ apn, assignedUse: assignedUse ?? null });
+      setAssignmentExplanation(null);
+
+      if (!assignedUse) {
+        setIsLoadingAssignmentExplanation(false);
+        setAssignmentExplanationMessage(`Parcel ${apn} is not assigned in the selected plan.`);
+        return;
+      }
+
+      setAssignmentExplanationMessage(null);
+      setIsLoadingAssignmentExplanation(true);
+
+      const loadedFeature = loadedFeatureById.get(apn);
+      const parcelProperties =
+        properties ?? feature?.properties ?? loadedFeature?.properties ?? {};
+
+      void apiClient
+        .explainSpatialAssignment({
+          parcel_id: apn,
+          parcel_properties: parcelProperties,
+          assigned_use: assignedUse,
+          target_mix: latestOptimization?.settings?.target_mix ?? {},
+        })
+        .then((result) => {
+          if (assignmentRequestIdRef.current !== nextRequestId) return;
+          setAssignmentExplanation(result);
+          setAssignmentExplanationMessage(null);
+        })
+        .catch((error: any) => {
+          if (assignmentRequestIdRef.current !== nextRequestId) return;
+          const message =
+            typeof error?.message === 'string'
+              ? error.message
+              : 'Failed to load assignment explanation.';
+          setAssignmentExplanation(null);
+          setAssignmentExplanationMessage(message);
+        })
+        .finally(() => {
+          if (assignmentRequestIdRef.current !== nextRequestId) return;
+          setIsLoadingAssignmentExplanation(false);
+        });
+    },
+    [latestOptimization?.settings?.target_mix, loadedFeatureById, selectedPlanAssignments]
+  );
 
   // Load plan overlay layers
   useEffect(() => {
@@ -525,7 +632,7 @@ export function PlanGalleryPage({
 
           {generatedPlans.length === 0 ? (
             <div className="empty-plans">
-              No plans yet. Generate plans from the Home page to view them here.
+              No plans yet. Generate plans from the Environmental Agent to view them here.
             </div>
           ) : (
             <div className="plans-scroll-container">
@@ -537,7 +644,7 @@ export function PlanGalleryPage({
                     <button
                       key={`plan-card-${index}`}
                       type="button"
-                      onClick={() => onActivePlanIndexChange(index)}
+                      onClick={() => setActivePlanIndex(index)}
                       className={`plan-card ${isActive ? 'plan-card--active' : ''}`}
                       aria-pressed={isActive}
                     >
@@ -564,7 +671,7 @@ export function PlanGalleryPage({
               <h2 className="map-section__title">Plan Map Visualization</h2>
               <div className="map-section__actions">
                 <span className="map-section__meta">
-                  Total parcels loaded: {totalParcels} | mapped assignments: {mappedAssignmentsCount}/{selectedPlanAssignmentCount}
+                  Total parcels loaded: {totalLoadedParcels} | mapped assignments: {mappedAssignmentsCount}/{selectedPlanAssignmentCount}
                 </span>
                 <button
                   type="button"
@@ -592,6 +699,8 @@ export function PlanGalleryPage({
                   colorMode="land_use_plan"
                   landUsePlanByParcel={selectedPlanAssignments}
                   selectedParcelIds={Array.from(selectedPlanAssignments.keys())}
+                  onParcelHover={handlePlanParcelHover}
+                  onParcelSelect={handlePlanParcelSelect}
                   autoFitToData={true}
                 />
               ) : (
@@ -603,10 +712,21 @@ export function PlanGalleryPage({
                   selectedParcelIds={Array.from(selectedPlanAssignments.keys())}
                   showPlanOverlays={showPlanOverlays}
                   planOverlayLayers={planOverlayLayers}
-                  onTotalParcelsCount={setTotalParcels}
+                  onFeaturesLoaded={registerLoadedParcelFeatures}
+                  onParcelHover={handlePlanParcelHover}
+                  onParcelSelect={handlePlanParcelSelect}
                   autoFitToData={true}
                   lockViewportToData={true}
                 />
+              )}
+              {hoveredPlanParcel && (
+                <div className="plan-assignment-hover" aria-live="polite">
+                  <div className="plan-assignment-hover__label">Assigned Parcel</div>
+                  <div className="plan-assignment-hover__apn">{hoveredPlanParcel.apn}</div>
+                  <div className="plan-assignment-hover__use">
+                    {formatAssignmentUseLabel(hoveredPlanParcel.assignedUse)}
+                  </div>
+                </div>
               )}
               <SpatialMapLegend
                 colorMode="land_use_plan"
@@ -657,6 +777,92 @@ export function PlanGalleryPage({
               )}
             </div>
 
+            {/* Pinned Assignment Explanation */}
+            <div className="plan-assignment-explanation">
+              <div className="plan-assignment-explanation__header">
+                <div>
+                  <h3 className="plan-assignment-explanation__title">
+                    Assignment Explanation
+                  </h3>
+                  <p className="plan-assignment-explanation__subtitle">
+                    Click an assigned parcel in the selected plan map.
+                  </p>
+                </div>
+                {pinnedPlanParcel?.assignedUse && (
+                  <span className="plan-assignment-explanation__badge">
+                    {formatAssignmentUseLabel(pinnedPlanParcel.assignedUse)}
+                  </span>
+                )}
+              </div>
+
+              {isLoadingAssignmentExplanation ? (
+                <p className="plan-assignment-explanation__state">
+                  Loading explanation for parcel {pinnedPlanParcel?.apn}...
+                </p>
+              ) : assignmentExplanationMessage ? (
+                <p className="plan-assignment-explanation__state">
+                  {assignmentExplanationMessage}
+                </p>
+              ) : assignmentExplanation ? (
+                <div className="plan-assignment-explanation__body">
+                  <div className="plan-assignment-explanation__parcel">
+                    Parcel {assignmentExplanation.parcel_id ?? pinnedPlanParcel?.apn}
+                  </div>
+                  <p className="plan-assignment-explanation__headline">
+                    {assignmentExplanation.headline}
+                  </p>
+                  <div className="plan-assignment-explanation__metrics">
+                    <div>
+                      <span>Best use</span>
+                      <strong>
+                        {formatAssignmentUseLabel(assignmentExplanation.best_suitability_use)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Risk</span>
+                      <strong>{assignmentExplanation.risk_level}</strong>
+                    </div>
+                    <div>
+                      <span>Assigned score</span>
+                      <strong>
+                        {formatPercentScore(assignmentExplanation.scores.assigned_use_score)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Environmental risk</span>
+                      <strong>
+                        {formatPercentScore(assignmentExplanation.scores.environmental_risk)}
+                      </strong>
+                    </div>
+                  </div>
+                  {assignmentExplanation.reasons.length > 0 && (
+                    <div className="plan-assignment-explanation__details">
+                      <div className="plan-assignment-explanation__details-title">Reasons</div>
+                      <ul>
+                        {assignmentExplanation.reasons.slice(0, 3).map((reason) => (
+                          <li key={reason}>{reason}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {assignmentExplanation.warnings.length > 0 && (
+                    <div className="plan-assignment-explanation__details plan-assignment-explanation__details--warning">
+                      <div className="plan-assignment-explanation__details-title">Warnings</div>
+                      <ul>
+                        {assignmentExplanation.warnings.slice(0, 2).map((warning) => (
+                          <li key={warning}>{warning}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="plan-assignment-explanation__state">
+                  Hover parcels for quick assignment context. Click one to pin the full explanation.
+                </p>
+              )}
+            </div>
+
             {/* Plan Comparison */}
             <h2
               className="comparison-section__title"
@@ -682,7 +888,7 @@ export function PlanGalleryPage({
                       <div className="comparison-card__header">
                         <button
                           type="button"
-                          onClick={() => onActivePlanIndexChange(index)}
+                          onClick={() => setActivePlanIndex(index)}
                           className="comparison-card__title"
                           title="Select this plan to preview it on the map."
                         >

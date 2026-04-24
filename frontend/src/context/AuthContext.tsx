@@ -32,6 +32,86 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 /** API base URL */
 const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000';
+const IS_DEV = Boolean((import.meta as any).env?.DEV);
+
+function buildApiBaseCandidates(baseUrl: string): string[] {
+  const candidates: string[] = [];
+  const pushCandidate = (value: string) => {
+    const normalized = String(value || '').replace(/\/+$/, '');
+    if (!normalized || candidates.includes(normalized)) {
+      return;
+    }
+    candidates.push(normalized);
+  };
+
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    const protocol = window.location.protocol || 'http:';
+    const hostname = window.location.hostname;
+    const origin = window.location.origin?.replace(/\/+$/, '');
+    if (IS_DEV && origin) {
+      pushCandidate(origin);
+    }
+    pushCandidate(baseUrl);
+    pushCandidate(origin);
+    pushCandidate(`${protocol}//${hostname}:8000`);
+    pushCandidate(`${protocol}//localhost:8000`);
+    pushCandidate(`${protocol}//127.0.0.1:8000`);
+  } else {
+    pushCandidate(baseUrl);
+  }
+
+  pushCandidate('http://localhost:8000');
+  pushCandidate('http://127.0.0.1:8000');
+
+  return candidates;
+}
+
+async function authRequest<T>(
+  endpoint: string,
+  options?: RequestInit
+): Promise<T> {
+  const baseCandidates = buildApiBaseCandidates(API_BASE_URL);
+  let lastError: Error | null = null;
+
+  for (let index = 0; index < baseCandidates.length; index += 1) {
+    const base = baseCandidates[index];
+    const url = `${base}${endpoint}`;
+
+    try {
+      const response = await fetch(url, options);
+      const text = await response.text();
+
+      if (!response.ok) {
+        let parsed: any = null;
+        try {
+          parsed = text ? JSON.parse(text) : null;
+        } catch {
+          parsed = null;
+        }
+
+        const error: any = new Error(parsed?.detail || text || `Request failed: ${response.status}`);
+        error.status = response.status;
+        throw error;
+      }
+
+      return text ? (JSON.parse(text) as T) : ({} as T);
+    } catch (error: any) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      const isNetworkError =
+        error instanceof TypeError || /Failed to fetch|NetworkError/i.test(String(error?.message || ''));
+      const hasMoreCandidates = index < baseCandidates.length - 1;
+
+      if (isNetworkError && hasMoreCandidates) {
+        console.warn(`[Auth] Network error on ${url}; trying next base URL`);
+        continue;
+      }
+
+      throw lastError;
+    }
+  }
+
+  throw lastError || new Error(`Authentication request failed for ${endpoint}`);
+}
 
 /**
  * Authentication Provider component.
@@ -72,16 +152,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   /** Validate token with backend — returns true if valid */
   const validateToken = async (token: string): Promise<boolean> => {
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/me`, {
+      await authRequest(`/auth/me`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
-      if (!response.ok) {
+      return true;
+    } catch (error: any) {
+      if (error?.status === 401 || error?.status === 403) {
         localStorage.removeItem('access_token');
         localStorage.removeItem('user');
         return false;
       }
-      return true;
-    } catch {
       // Backend unreachable — treat stored session as valid to avoid locking out offline users
       return true;
     }
@@ -90,21 +170,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   /** Login user */
   const login = useCallback(async (email: string, password: string): Promise<boolean> => {
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+      const data = await authRequest<{ access_token: string; user: User }>(`/auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ email, password })
       });
-
-      if (!response.ok) {
-        const error = await response.json();
-        toast.error(error.detail || 'Login failed');
-        return false;
-      }
-
-      const data = await response.json();
       
       // Store token and user data
       localStorage.setItem('access_token', data.access_token);
@@ -113,8 +185,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(data.user);
       toast.success(`Welcome back, ${data.user.username}!`);
       return true;
-    } catch (error) {
-      toast.error('Network error. Please try again.');
+    } catch (error: any) {
+      toast.error(error?.message || 'Network error. Please try again.');
       console.error('Login error:', error);
       return false;
     }
@@ -123,21 +195,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   /** Register user */
   const register = useCallback(async (email: string, username: string, password: string): Promise<boolean> => {
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/register`, {
+      const data = await authRequest<{ access_token: string; user: User }>(`/auth/register`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ email, username, password })
       });
-
-      if (!response.ok) {
-        const error = await response.json();
-        toast.error(error.detail || 'Registration failed');
-        return false;
-      }
-
-      const data = await response.json();
       
       // Store token and user data
       localStorage.setItem('access_token', data.access_token);
@@ -146,8 +210,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(data.user);
       toast.success(`Welcome, ${data.user.username}! Account created successfully.`);
       return true;
-    } catch (error) {
-      toast.error('Network error. Please try again.');
+    } catch (error: any) {
+      toast.error(error?.message || 'Network error. Please try again.');
       console.error('Registration error:', error);
       return false;
     }

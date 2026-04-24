@@ -7,7 +7,7 @@
  * @component
  * @example
  * ```tsx
- * <MainLayout activeView="home" onViewChange={handleViewChange}>
+ * <MainLayout activeView="workbench" onViewChange={handleViewChange}>
  *   <HomePage {...props} />
  * </MainLayout>
  * ```

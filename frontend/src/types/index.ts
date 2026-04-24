@@ -3,7 +3,13 @@
 export type ZoneType = 'residential' | 'commercial' | 'industrial' | 'mixed' | 'green';
 export type MapStyle = 'satellite' | 'street' | 'landuse';
 export type SimulationSpeed = 'slow' | 'medium' | 'fast';
-export type ViewType = 'home' | 'layers' | 'plans' | 'agents' | 'constraints' | 'settings' | 'copilot';
+export type ViewType =
+  | 'workbench'
+  | 'environmental'
+  | 'layers'
+  | 'plans'
+  | 'copilot'
+  | 'settings';
 
 // Copilot types
 export interface CopilotSSEEvent {
@@ -50,6 +56,31 @@ export interface CounterfactualResult {
   counterfactual_score: number;
   delta: number;
   applied_changes: Record<string, { from: number; to: number }>;
+}
+
+export interface SpatialAssignmentExplanationScores {
+  suitability: Record<LandUseAssignment, number>;
+  assigned_use_score: number;
+  environmental_risk: number | null;
+  allowed_uses: string[];
+}
+
+export interface SpatialAssignmentExplanation {
+  parcel_id: string | null;
+  assigned_use: LandUseAssignment;
+  headline: string;
+  reasons: string[];
+  warnings: string[];
+  risk_level: 'low' | 'moderate' | 'high' | 'unknown';
+  best_suitability_use: LandUseAssignment;
+  scores: SpatialAssignmentExplanationScores;
+}
+
+export interface ExplainSpatialAssignmentRequest {
+  parcel_id?: string | null;
+  parcel_properties: Record<string, any>;
+  assigned_use: LandUseAssignment;
+  target_mix?: Partial<LandUseMixTargets>;
 }
 
 export interface LandUseZone {

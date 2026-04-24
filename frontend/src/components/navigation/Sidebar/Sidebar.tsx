@@ -2,16 +2,24 @@
  * Sidebar Navigation Component
  * ============================
  * Vertical navigation sidebar with icon buttons for main views.
- * Allows users to switch between Home, Layers, Plans, and Settings.
+ * Allows users to switch between dashboard workspaces.
  * 
  * @component
  * @example
  * ```tsx
- * <Sidebar activeView="home" onViewChange={handleViewChange} />
+ * <Sidebar activeView="workbench" onViewChange={handleViewChange} />
  * ```
  */
 
-import { Home, Layers, LayoutGrid, Settings, LogOut, BotMessageSquare } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Leaf,
+  Layers,
+  LayoutGrid,
+  Settings,
+  LogOut,
+  BotMessageSquare,
+} from 'lucide-react';
 import { ViewType } from '../../../types';
 import { useAuth } from '../../../context/AuthContext';
 import './Sidebar.css';
@@ -21,7 +29,7 @@ interface NavItem {
   /** View identifier */
   id: ViewType;
   /** Lucide icon component */
-  icon: typeof Home;
+  icon: typeof LayoutDashboard;
   /** Accessibility label */
   label: string;
 }
@@ -36,10 +44,11 @@ interface SidebarProps {
 
 /** Navigation items configuration */
 const NAV_ITEMS: NavItem[] = [
-  { id: 'home', icon: Home, label: 'Home' },
+  { id: 'workbench', icon: LayoutDashboard, label: 'Workbench' },
+  { id: 'environmental', icon: Leaf, label: 'Environmental Agent' },
   { id: 'layers', icon: Layers, label: 'Layers' },
-  { id: 'plans', icon: LayoutGrid, label: 'Plan Gallery' },
-  { id: 'copilot', icon: BotMessageSquare, label: "Planner's Copilot" },
+  { id: 'plans', icon: LayoutGrid, label: 'Plans' },
+  { id: 'copilot', icon: BotMessageSquare, label: 'Copilot' },
   { id: 'settings', icon: Settings, label: 'Settings' },
 ];
 
@@ -64,6 +73,7 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
               className={`sidebar-nav-btn ${isActive ? 'sidebar-nav-btn--active' : ''}`}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
+              title={item.label}
             >
               <Icon
                 className={`sidebar-nav-btn__icon ${
