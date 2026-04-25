@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Optional
 
 from agent.environment_agent.agent import SuitabilityAgent, find_default_risk_data_path
+from config import get_settings
 
 _suitability_agent: Optional[SuitabilityAgent] = None
 
 
 def resolve_rag_persist_dir(backend_dir: Path) -> Path:
-    configured = os.getenv("RAG_PERSIST_DIR")
+    configured = get_settings().rag_persist_dir
     if configured:
         configured_path = Path(configured).expanduser()
         return configured_path if configured_path.is_absolute() else (backend_dir / configured_path)

@@ -28,6 +28,7 @@ import {
   CheckCircle2,
   XCircle,
 } from 'lucide-react';
+import type { SpatialAssignmentExplanation } from '../../../types';
 import { usePlannerSettings } from '../../../context/PlannerSettingsContext';
 import './ParcelInfoSidebar.css';
 
@@ -37,6 +38,14 @@ interface ParcelInfoSidebarProps {
   apn: string | null;
   /** Parcel property data from GeoJSON */
   properties: any | null;
+  /** Whether to show generated-plan assignment explanation UI */
+  showAssignmentExplanation?: boolean;
+  /** Rule-based explanation of the active generated assignment */
+  assignmentExplanation?: SpatialAssignmentExplanation | null;
+  /** Loading state for parcel-level assignment explanation */
+  isLoadingAssignmentExplanation?: boolean;
+  /** Fetch error for parcel-level assignment explanation */
+  assignmentExplanationError?: string | null;
 }
 
 /** Parcel information derived from properties */
@@ -71,11 +80,29 @@ function getRiskColorClass(
   return 'risk-critical';
 }
 
+function formatAssignmentUseLabel(value: string): string {
+  return value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function formatPercentScore(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return '—';
+  }
+  return `${(value * 100).toFixed(0)}%`;
+}
+
 /**
  * ParcelInfoSidebar component.
  * Displays detailed parcel information, risk scores, and environmental hazards.
  */
-export function ParcelInfoSidebar({ apn, properties }: ParcelInfoSidebarProps) {
+export function ParcelInfoSidebar({
+  apn,
+  properties,
+  showAssignmentExplanation = true,
+  assignmentExplanation = null,
+  isLoadingAssignmentExplanation = false,
+  assignmentExplanationError = null,
+}: ParcelInfoSidebarProps) {
   const { settings } = usePlannerSettings();
 
   /** Derived parcel information */
@@ -190,6 +217,100 @@ export function ParcelInfoSidebar({ apn, properties }: ParcelInfoSidebarProps) {
             )}
           </div>
         </section>
+
+        {showAssignmentExplanation && (
+          <section className="sidebar-section">
+            <div className="section-header">
+              <CheckCircle2 className="section-header__icon" />
+              <h3 className="section-header__title">Assignment Explanation</h3>
+            </div>
+
+            <div className="assignment-explanation-card">
+              {isLoadingAssignmentExplanation ? (
+                <p className="assignment-explanation-card__state">
+                  Loading parcel-level assignment explanation...
+                </p>
+              ) : assignmentExplanationError ? (
+                <div className="assignment-explanation-card__warning">
+                  {assignmentExplanationError}
+                </div>
+              ) : assignmentExplanation ? (
+                <>
+                  <div className="assignment-explanation-card__header">
+                    <span className="assignment-explanation-badge">
+                      {formatAssignmentUseLabel(assignmentExplanation.assigned_use)}
+                    </span>
+                    <span className="assignment-explanation-risk">
+                      Risk: {assignmentExplanation.risk_level}
+                    </span>
+                  </div>
+
+                  <p className="assignment-explanation-card__headline">
+                    {assignmentExplanation.headline}
+                  </p>
+
+                  <div className="assignment-score-grid">
+                    <div className="assignment-score-item">
+                      <span className="assignment-score-item__label">Best Suitability Use</span>
+                      <span className="assignment-score-item__value">
+                        {formatAssignmentUseLabel(assignmentExplanation.best_suitability_use)}
+                      </span>
+                    </div>
+                    <div className="assignment-score-item">
+                      <span className="assignment-score-item__label">Environmental Risk</span>
+                      <span className="assignment-score-item__value">
+                        {formatPercentScore(assignmentExplanation.scores.environmental_risk)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="assignment-score-list">
+                    {(
+                      ['residential', 'commercial', 'industrial', 'green'] as const
+                    ).map((label) => (
+                      <div key={label} className="assignment-score-row">
+                        <span className="assignment-score-row__label">
+                          {formatAssignmentUseLabel(label)}
+                        </span>
+                        <span className="assignment-score-row__value">
+                          {formatPercentScore(assignmentExplanation.scores.suitability[label])}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {assignmentExplanation.reasons.length > 0 && (
+                    <div className="assignment-detail-group">
+                      <div className="assignment-detail-group__title">Reasons</div>
+                      <ul className="assignment-detail-list">
+                        {assignmentExplanation.reasons.map((reason) => (
+                          <li key={reason}>{reason}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {assignmentExplanation.warnings.length > 0 && (
+                    <div className="assignment-detail-group">
+                      <div className="assignment-detail-group__title assignment-detail-group__title--warning">
+                        Warnings
+                      </div>
+                      <ul className="assignment-detail-list assignment-detail-list--warning">
+                        {assignmentExplanation.warnings.map((warning) => (
+                          <li key={warning}>{warning}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="assignment-explanation-card__state">
+                  Click a parcel after generating a plan to load its assignment explanation.
+                </p>
+              )}
+            </div>
+          </section>
+        )}
 
         {/* Environmental Hazards Section */}
         {settings.environmentalReview.showHazardChecklist && (

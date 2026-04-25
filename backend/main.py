@@ -29,16 +29,27 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, model_validator
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 from shapely.geometry import shape as shapely_shape
 from shapely.errors import ShapelyError
+from shapely.validation import explain_validity
 
 try:
     from dotenv import load_dotenv
 except ImportError:
     load_dotenv = None  # type: ignore
+
+try:
+    from slowapi import Limiter, _rate_limit_exceeded_handler
+    from slowapi.errors import RateLimitExceeded
+    from slowapi.util import get_remote_address
+except ImportError:
+    Limiter = None  # type: ignore[assignment]
+    RateLimitExceeded = None  # type: ignore[assignment]
+    _rate_limit_exceeded_handler = None  # type: ignore[assignment]
+
+    def get_remote_address(request: Request) -> str:
+        client = getattr(request, "client", None)
+        return getattr(client, "host", "unknown")
 
 from agent.spatial_agent.agent import SpatialAgent
 from agent.spatial_agent.spatial.config import NSGA2Config, SpatialConfig
@@ -49,9 +60,17 @@ from agent.spatial_agent.spatial.objectives import (
 from agent.spatial_agent.spatial.optimizer import SpatialOptimizer
 from agent.zoning_agent.rag_service import ChatSessionStore, RagService
 from agent.zoning_agent.zoning_lookup import ZONING_PARAMS
-from database import init_db
+from config import get_settings
 from routers.auth import router as auth_router
 from routers.orchestrator import router as orchestrator_router
+from routers.saved_maps import router as saved_maps_router
+from services.redis_store import get_redis_store
+from services.assignment_explainer import explain_assignment
+from services.spatial_cache import (
+    build_spatial_optimize_cache_key,
+    get_spatial_optimize_cache_ttl_seconds,
+    normalize_target_mix,
+)
 from services.shared import get_suitability_agent, resolve_rag_persist_dir
 from utils.features import FEATURE_SCHEMA, attach_features
 from utils.geojson_output import build_output_geojson
@@ -59,27 +78,35 @@ from utils.geojson_output import build_output_geojson
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
     _init_rag()
     yield
 
 
 app = FastAPI(title="GeoVision Backend", version="0.1.0", lifespan=lifespan)
+settings = get_settings()
 
 # Rate limiter — keyed by IP address
-limiter = Limiter(key_func=get_remote_address)
-app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+if Limiter is not None:
+    limiter = Limiter(key_func=get_remote_address)
+    app.state.limiter = limiter
+    if RateLimitExceeded is not None and _rate_limit_exceeded_handler is not None:
+        app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+else:
+    class _NoopLimiter:
+        def limit(self, _rule: str):
+            def decorator(func):
+                return func
+
+            return decorator
+
+    limiter = _NoopLimiter()
+    app.state.limiter = limiter
+    logging.warning("slowapi is not installed; request rate limiting is disabled.")
+
 
 # Add CORS middleware to allow frontend requests.
 # Production deployments should set CORS_ORIGINS explicitly.
-cors_origins_raw = os.getenv(
-    "CORS_ORIGINS",
-    "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173",
-)
-cors_origins = [origin.strip() for origin in cors_origins_raw.split(",") if origin.strip()]
-if not cors_origins:
-    cors_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+cors_origins = settings.cors_origins
 allow_credentials = cors_origins != ["*"]
 app.add_middleware(
     CORSMiddleware,
@@ -94,10 +121,13 @@ app.include_router(orchestrator_router)
 
 # Mount authentication routes (register/login/logout).
 app.include_router(auth_router)
+app.include_router(saved_maps_router)
+app.include_router(saved_maps_router, prefix="/api", include_in_schema=False)
 
 _rag: Optional[RagService] = None
 _rag_unavailable_reason: Optional[str] = None
 _spatial_agent: Optional[SpatialAgent] = None
+_redis_store = None
 
 # Configure logging
 logging.basicConfig(
@@ -117,11 +147,18 @@ def _env_int(name: str, default: int, minimum: int) -> int:
         return max(default, minimum)
 
 
+def _get_redis_store_cached():
+    global _redis_store
+    if _redis_store is None:
+        _redis_store = get_redis_store()
+    return _redis_store
+
+
 _chat_sessions = ChatSessionStore(
     max_sessions=_env_int("RAG_MAX_SESSIONS", default=5000, minimum=100),
     ttl_seconds=_env_int("RAG_SESSION_TTL_SECONDS", default=86400, minimum=300),
 )
-_api_key = os.getenv("GEOVISION_API_KEY")
+_api_key = settings.geovision_api_key
 
 
 
@@ -216,9 +253,10 @@ class GeoJSONFeature(BaseModel):
         except (ShapelyError, ValueError, TypeError) as exc:
             raise ValueError(f"Invalid GeoJSON geometry: {exc}") from exc
         if not geom.is_valid:
-            raise ValueError(
-                f"GeoJSON geometry is topologically invalid (self-intersecting or degenerate). "
-                f"Reason: {geom.explain_validity()}"
+            logging.warning(
+                "GeoJSON geometry is topologically invalid; spatial processing will attempt repair. "
+                "Reason: %s",
+                explain_validity(geom),
             )
         return self
 
@@ -401,6 +439,13 @@ class SpatialOptimizeRequest(BaseModel):
         True,
         description="Apply interactive runtime caps for UI responsiveness.",
     )
+
+
+class ExplainAssignmentRequest(BaseModel):
+    parcel_id: str | None = None
+    parcel_properties: Dict[str, Any]
+    assigned_use: Literal["residential", "commercial", "industrial", "green"]
+    target_mix: Dict[str, float] = Field(default_factory=dict)
 
 
 @app.get("/health", tags=["system"])
@@ -618,12 +663,7 @@ def _init_rag() -> None:
         logging.warning("RAG disabled at startup: %s", exc)
         return
 
-    ingest_on_startup = os.getenv("RAG_INGEST_ON_STARTUP", "").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-        "on",
-    }
+    ingest_on_startup = settings.rag_ingest_on_startup
     if not ingest_on_startup:
         logging.info("RAG startup ingestion disabled (set RAG_INGEST_ON_STARTUP=true to enable).")
         return
@@ -779,6 +819,7 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
         request_id = uuid.uuid4().hex[:8]
         if not body.parcels:
             raise HTTPException(status_code=400, detail="No parcels provided")
+        features_as_dicts = _parcels_as_dicts(body.parcels)
 
         parcel_count = len(body.parcels)
         warnings: List[str] = []
@@ -898,25 +939,41 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
         )
 
         objectives = list(default_objectives())
-        normalized_target_mix: Dict[str, float] = {}
+        normalized_target_mix = normalize_target_mix(body.target_mix)
 
-        if body.target_mix:
-            cleaned_mix: Dict[str, float] = {}
-            for key, value in body.target_mix.items():
-                label = str(key).strip().lower()
-                try:
-                    numeric_value = float(value)
-                except (TypeError, ValueError):
-                    continue
-                if numeric_value > 0.0:
-                    cleaned_mix[label] = numeric_value
+        if normalized_target_mix:
+            objectives.append(make_land_use_balance_penalty(normalized_target_mix))
 
-            if cleaned_mix:
-                total = sum(cleaned_mix.values())
-                normalized_target_mix = {
-                    label: value / total for label, value in cleaned_mix.items()
-                }
-                objectives.append(make_land_use_balance_penalty(normalized_target_mix))
+        redis_store = _get_redis_store_cached()
+        spatial_cache_ttl_seconds = get_spatial_optimize_cache_ttl_seconds()
+        spatial_cache_key: Optional[str] = None
+        if redis_store and spatial_cache_ttl_seconds > 0 and not body.debug:
+            spatial_cache_key = build_spatial_optimize_cache_key(
+                features=features_as_dicts,
+                num_output_plans=body.num_output_plans,
+                population_size=effective_population_size,
+                generations=effective_generations,
+                include_adjacency=effective_include_adjacency,
+                adjacency_predicate=body.adjacency_predicate,
+                target_mix=normalized_target_mix,
+            )
+            try:
+                cached_response = redis_store.get_json(spatial_cache_key)
+            except Exception as exc:
+                logging.warning("Failed to read spatial optimize cache entry: %s", exc)
+                cached_response = None
+            if isinstance(cached_response, dict):
+                cached_warnings = list(cached_response.get("warnings") or [])
+                if "Returned cached optimization result." not in cached_warnings:
+                    cached_warnings.append("Returned cached optimization result.")
+                cached_response["warnings"] = cached_warnings
+                logging.info(
+                    "Spatial optimize cache hit: request_id=%s cache_key=%s parcels=%s",
+                    request_id,
+                    spatial_cache_key,
+                    parcel_count,
+                )
+                return cached_response
 
         optimizer = SpatialOptimizer(
             config=SpatialConfig(
@@ -930,7 +987,7 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
         )
 
         result = optimizer.optimize_geojson_features(
-            features=_parcels_as_dicts(body.parcels),
+            features=features_as_dicts,
             include_adjacency=effective_include_adjacency,
             adjacency_predicate=body.adjacency_predicate,
             progress_callback=progress_logger,
@@ -984,8 +1041,7 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
             effective_include_adjacency,
             elapsed_seconds,
         )
-
-        return {
+        response_payload = {
             "parcel_count": parcel_count,
             "objective_names": list(result.objective_names),
             "plans": plans_payload,
@@ -1002,6 +1058,18 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
             "warnings": warnings,
             "debug_timeline": debug_timeline if body.debug else [],
         }
+
+        if redis_store and spatial_cache_key and spatial_cache_ttl_seconds > 0 and not body.debug:
+            try:
+                redis_store.set_json(
+                    spatial_cache_key,
+                    response_payload,
+                    ttl_seconds=spatial_cache_ttl_seconds,
+                )
+            except Exception as exc:
+                logging.warning("Failed to persist spatial optimize cache entry: %s", exc)
+
+        return response_payload
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except HTTPException:
@@ -1009,6 +1077,50 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
     except Exception as e:
         logging.error(f"Error in spatial optimization: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Internal server error while optimizing spatial plans.")
+
+
+@app.post("/spatial/explain-assignment", tags=["spatial"])
+@app.post("/api/spatial/explain-assignment", tags=["spatial"], include_in_schema=False)
+def spatial_explain_assignment(body: ExplainAssignmentRequest) -> Dict[str, Any]:
+    try:
+        resolved_parcel_id = body.parcel_id
+        if resolved_parcel_id is None:
+            props = body.parcel_properties or {}
+            for key in (
+                "parcel_id",
+                "parcelId",
+                "APN",
+                "apn",
+                "PARCELID",
+                "PARNO",
+                "join_key",
+                "id",
+            ):
+                value = props.get(key)
+                if value is None:
+                    continue
+                candidate = str(value).strip()
+                if candidate:
+                    resolved_parcel_id = candidate
+                    break
+
+        explanation = explain_assignment(
+            parcel_properties=body.parcel_properties,
+            assigned_use=body.assigned_use,
+            target_mix=body.target_mix,
+        )
+        return {
+            "parcel_id": resolved_parcel_id,
+            **explanation,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logging.error("Error explaining parcel assignment: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail="Internal server error while explaining parcel assignment.",
+        )
 
 
 # ── Copilot endpoints ────────────────────────────────────────────────────────
@@ -1085,5 +1197,3 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
-
-

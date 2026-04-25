@@ -3,7 +3,13 @@
 export type ZoneType = 'residential' | 'commercial' | 'industrial' | 'mixed' | 'green';
 export type MapStyle = 'satellite' | 'street' | 'landuse';
 export type SimulationSpeed = 'slow' | 'medium' | 'fast';
-export type ViewType = 'home' | 'layers' | 'plans' | 'agents' | 'constraints' | 'settings' | 'copilot';
+export type ViewType =
+  | 'workbench'
+  | 'environmental'
+  | 'layers'
+  | 'plans'
+  | 'copilot'
+  | 'settings';
 
 // Copilot types
 export interface CopilotSSEEvent {
@@ -50,6 +56,31 @@ export interface CounterfactualResult {
   counterfactual_score: number;
   delta: number;
   applied_changes: Record<string, { from: number; to: number }>;
+}
+
+export interface SpatialAssignmentExplanationScores {
+  suitability: Record<LandUseAssignment, number>;
+  assigned_use_score: number;
+  environmental_risk: number | null;
+  allowed_uses: string[];
+}
+
+export interface SpatialAssignmentExplanation {
+  parcel_id: string | null;
+  assigned_use: LandUseAssignment;
+  headline: string;
+  reasons: string[];
+  warnings: string[];
+  risk_level: 'low' | 'moderate' | 'high' | 'unknown';
+  best_suitability_use: LandUseAssignment;
+  scores: SpatialAssignmentExplanationScores;
+}
+
+export interface ExplainSpatialAssignmentRequest {
+  parcel_id?: string | null;
+  parcel_properties: Record<string, any>;
+  assigned_use: LandUseAssignment;
+  target_mix?: Partial<LandUseMixTargets>;
 }
 
 export interface LandUseZone {
@@ -246,6 +277,44 @@ export interface SpatialOptimizationResponse {
     elapsed_seconds?: number;
     request_id?: string;
   };
+}
+
+export interface SavedMapCreatePayload {
+  name: string;
+  description?: string | null;
+  selected_plan_rank?: number | null;
+  input_parcels: any[];
+  optimization_result: SpatialOptimizationResponse;
+}
+
+export interface SavedMapUpdatePayload {
+  name?: string;
+  description?: string | null;
+  selected_plan_rank?: number | null;
+}
+
+export interface SavedMapListItem {
+  id: number;
+  name: string;
+  description: string | null;
+  parcel_count: number;
+  plan_count: number;
+  selected_plan_rank: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SavedMapResponse extends SavedMapListItem {
+  user_id: number;
+  input_parcels: any[];
+  optimization_result: SpatialOptimizationResponse;
+}
+
+export interface SavedMapListResponse {
+  items: SavedMapListItem[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export interface UserAccountSettings {

@@ -56,5 +56,35 @@
     server: {
       port: 3000,
       open: true,
+      proxy: {
+        '/auth': {
+          target: 'http://localhost:8000',
+          changeOrigin: true,
+        },
+        '/api': {
+          target: 'http://localhost:8000',
+          changeOrigin: true,
+        },
+        '/spatial': {
+          target: 'http://localhost:8000',
+          changeOrigin: true,
+        },
+        '/rag': {
+          target: 'http://localhost:8000',
+          changeOrigin: true,
+        },
+        '/copilot': {
+          target: 'http://localhost:8000',
+          changeOrigin: true,
+        },
+        '/risk': {
+          target: 'http://localhost:8000',
+          changeOrigin: true,
+        },
+        '/predict_suitability': {
+          target: 'http://localhost:8000',
+          changeOrigin: true,
+        },
+      },
     },
   });

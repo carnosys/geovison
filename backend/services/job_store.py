@@ -3,11 +3,15 @@ Job Store - Thread-safe in-memory job tracking
 
 Manages job lifecycle and state with thread-safe operations.
 """
+from __future__ import annotations
+
 import asyncio
 import os
 from datetime import datetime
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 from dataclasses import dataclass, field, asdict
+
+from services.redis_store import get_redis_store
 
 
 @dataclass
@@ -48,6 +52,50 @@ class Job:
             "created_at": self.created_at
         }
 
+    def to_storage_dict(self) -> Dict[str, Any]:
+        """Convert job to a JSON-serializable dictionary for persistence."""
+        return {
+            "job_id": self.job_id,
+            "status": self.status,
+            "progress": self.progress,
+            "stage": self.stage,
+            "steps": self.steps.to_dict(),
+            "result": self.result,
+            "error": self.error,
+            "created_at": self.created_at.isoformat(),
+        }
+
+    @classmethod
+    def from_storage_dict(cls, payload: Dict[str, Any]) -> "Job":
+        """Rehydrate a Job from persisted storage."""
+        steps_payload = payload.get("steps") or {}
+        created_at_raw = payload.get("created_at")
+        created_at = datetime.now()
+        if isinstance(created_at_raw, str) and created_at_raw:
+            try:
+                created_at = datetime.fromisoformat(created_at_raw)
+            except ValueError:
+                created_at = datetime.now()
+
+        return cls(
+            job_id=str(payload.get("job_id") or ""),
+            status=str(payload.get("status") or "created"),
+            progress=int(payload.get("progress") or 0),
+            stage=str(payload.get("stage") or "initializing"),
+            steps=JobSteps(
+                environment=str(steps_payload.get("environment") or "pending"),
+                zoning=str(steps_payload.get("zoning") or "pending"),
+                merge=str(steps_payload.get("merge") or "pending"),
+                spatial=str(steps_payload.get("spatial") or "pending"),
+            ),
+            result=payload.get("result"),
+            error=payload.get("error"),
+            created_at=created_at,
+        )
+
+
+_DEFAULT_REDIS_STORE = object()
+
 
 class JobStore:
     """
@@ -56,7 +104,7 @@ class JobStore:
     Uses asyncio.Lock for async-safe operations in FastAPI.
     """
     
-    def __init__(self):
+    def __init__(self, redis_store: Any = _DEFAULT_REDIS_STORE):
         """Initialize job store with empty storage and lock."""
         self._jobs: Dict[str, Job] = {}
         self._lock = asyncio.Lock()
@@ -67,6 +115,8 @@ class JobStore:
             minimum=1,
         )
         self._retention_seconds = retention_hours * 3600
+        self._redis = get_redis_store() if redis_store is _DEFAULT_REDIS_STORE else redis_store
+        self._jobs_index_key = "orchestrator:jobs:index"
 
     @staticmethod
     def _env_int(name: str, default: int, minimum: int) -> int:
@@ -102,6 +152,56 @@ class JobStore:
         )
         for job in sortable[:overflow]:
             self._jobs.pop(job.job_id, None)
+
+    def _job_key(self, job_id: str) -> str:
+        return f"orchestrator:job:{job_id}"
+
+    def _save_job_redis(self, job: Job) -> None:
+        if not self._redis:
+            return
+        self._redis.set_json(
+            self._job_key(job.job_id),
+            job.to_storage_dict(),
+            ttl_seconds=self._retention_seconds,
+        )
+        self._redis.zadd(self._jobs_index_key, {job.job_id: job.created_at.timestamp()})
+        self._redis.expire(self._jobs_index_key, self._retention_seconds)
+
+        overflow = self._redis.zcard(self._jobs_index_key) - self._max_jobs
+        if overflow <= 0:
+            return
+
+        overflow_ids = self._redis.zrange(self._jobs_index_key, 0, overflow - 1)
+        if not overflow_ids:
+            return
+        for overflow_job_id in overflow_ids:
+            self._redis.delete(self._job_key(overflow_job_id))
+        self._redis.zrem(self._jobs_index_key, *overflow_ids)
+
+    def _get_job_redis(self, job_id: str) -> Optional[Job]:
+        if not self._redis:
+            return None
+        payload = self._redis.get_json(self._job_key(job_id))
+        if not isinstance(payload, dict):
+            self._redis.zrem(self._jobs_index_key, job_id)
+            return None
+        return Job.from_storage_dict(payload)
+
+    def _list_jobs_redis(self) -> Dict[str, Job]:
+        if not self._redis:
+            return {}
+        jobs: Dict[str, Job] = {}
+        stale_job_ids: list[str] = []
+        for job_id in self._redis.zrange(self._jobs_index_key, 0, -1):
+            payload = self._redis.get_json(self._job_key(job_id))
+            if not isinstance(payload, dict):
+                stale_job_ids.append(job_id)
+                continue
+            job = Job.from_storage_dict(payload)
+            jobs[job.job_id] = job
+        if stale_job_ids:
+            self._redis.zrem(self._jobs_index_key, *stale_job_ids)
+        return jobs
     
     async def create_job(self, job_id: str) -> Job:
         """
@@ -118,6 +218,16 @@ class JobStore:
             Created job instance
         """
         async with self._lock:
+            if self._redis:
+                job = Job(
+                    job_id=job_id,
+                    status="created",
+                    progress=0,
+                    stage="initializing"
+                )
+                self._save_job_redis(job)
+                return job
+
             self._prune_locked()
             job = Job(
                 job_id=job_id,
@@ -143,6 +253,8 @@ class JobStore:
             Job instance or None if not found
         """
         async with self._lock:
+            if self._redis:
+                return self._get_job_redis(job_id)
             self._prune_locked()
             return self._jobs.get(job_id)
     
@@ -179,6 +291,25 @@ class JobStore:
             True if job was updated, False if not found
         """
         async with self._lock:
+            if self._redis:
+                job = self._get_job_redis(job_id)
+                if not job:
+                    return False
+
+                if status is not None:
+                    job.status = status
+                if progress is not None:
+                    job.progress = progress
+                if stage is not None:
+                    job.stage = stage
+                if result is not None:
+                    job.result = result
+                if error is not None:
+                    job.error = error
+
+                self._save_job_redis(job)
+                return True
+
             self._prune_locked()
             job = self._jobs.get(job_id)
             if not job:
@@ -216,6 +347,17 @@ class JobStore:
             True if updated, False if job not found
         """
         async with self._lock:
+            if self._redis:
+                job = self._get_job_redis(job_id)
+                if not job:
+                    return False
+
+                if hasattr(job.steps, step_name):
+                    setattr(job.steps, step_name, step_status)
+                    self._save_job_redis(job)
+                    return True
+                return False
+
             self._prune_locked()
             job = self._jobs.get(job_id)
             if not job:
@@ -237,6 +379,8 @@ class JobStore:
             Dictionary of all jobs
         """
         async with self._lock:
+            if self._redis:
+                return self._list_jobs_redis()
             self._prune_locked()
             return dict(self._jobs)
 

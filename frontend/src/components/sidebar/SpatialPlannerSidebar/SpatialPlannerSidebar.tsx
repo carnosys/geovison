@@ -29,6 +29,16 @@ import { Loader2, SlidersHorizontal } from 'lucide-react';
 import type { LandUseMixTargets } from '../../../types';
 import './SpatialPlannerSidebar.css';
 
+export interface ScenarioPreset {
+  id: string;
+  label: string;
+  description: string;
+  mixTargets: LandUseMixTargets;
+  populationSize: number;
+  generations: number;
+  includeAdjacency: boolean;
+}
+
 /** Props for the SpatialPlannerSidebar component */
 interface SpatialPlannerSidebarProps {
   /** Total number of parcels available */
@@ -45,6 +55,8 @@ interface SpatialPlannerSidebarProps {
   mixTargets: LandUseMixTargets;
   /** Callback when mix targets change */
   onMixTargetChange: (next: LandUseMixTargets) => void;
+  /** Callback when a planning scenario preset is selected */
+  onApplyScenarioPreset?: (preset: ScenarioPreset) => void;
   /** Current number of output plans to generate */
   numOutputPlans: number;
   /** Callback when number of output plans changes */
@@ -75,6 +87,63 @@ const MIX_LABELS: Record<keyof LandUseMixTargets, string> = {
   green: 'Green',
 };
 
+const SCENARIO_PRESETS: ScenarioPreset[] = [
+  {
+    id: 'balanced-growth',
+    label: 'Balanced Growth',
+    description: 'Balanced residential, commercial, industrial, and green allocation.',
+    mixTargets: { residential: 35, commercial: 25, industrial: 15, green: 25 },
+    populationSize: 80,
+    generations: 80,
+    includeAdjacency: true,
+  },
+  {
+    id: 'housing-priority',
+    label: 'Housing Priority',
+    description: 'Prioritizes residential capacity while keeping green space.',
+    mixTargets: { residential: 55, commercial: 20, industrial: 5, green: 20 },
+    populationSize: 80,
+    generations: 80,
+    includeAdjacency: true,
+  },
+  {
+    id: 'commercial-corridor',
+    label: 'Commercial Corridor',
+    description: 'Prioritizes commercial land along suitable planning areas.',
+    mixTargets: { residential: 30, commercial: 45, industrial: 10, green: 15 },
+    populationSize: 90,
+    generations: 90,
+    includeAdjacency: true,
+  },
+  {
+    id: 'conservation-first',
+    label: 'Conservation First',
+    description: 'Maximizes green/conservation allocation and reduces built-use pressure.',
+    mixTargets: { residential: 25, commercial: 15, industrial: 5, green: 55 },
+    populationSize: 80,
+    generations: 90,
+    includeAdjacency: true,
+  },
+  {
+    id: 'low-risk-development',
+    label: 'Low-Risk Development',
+    description: 'Favors development while keeping higher green buffers.',
+    mixTargets: { residential: 35, commercial: 25, industrial: 5, green: 35 },
+    populationSize: 100,
+    generations: 100,
+    includeAdjacency: true,
+  },
+  {
+    id: 'employment-industrial',
+    label: 'Employment / Industrial Focus',
+    description: 'Prioritizes industrial and employment-generating land uses.',
+    mixTargets: { residential: 25, commercial: 25, industrial: 35, green: 15 },
+    populationSize: 90,
+    generations: 90,
+    includeAdjacency: true,
+  },
+];
+
 /**
  * Normalizes mix values to percentages.
  * @param mix - Raw mix target values
@@ -103,6 +172,7 @@ export function SpatialPlannerSidebar({
   onClearSelectedParcels,
   mixTargets,
   onMixTargetChange,
+  onApplyScenarioPreset,
   numOutputPlans,
   onNumOutputPlansChange,
   maxOutputPlans,
@@ -111,6 +181,20 @@ export function SpatialPlannerSidebar({
   errorMessage,
 }: SpatialPlannerSidebarProps) {
   const normalizedMix = useMemo(() => normalizeMix(mixTargets), [mixTargets]);
+  const activePresetId = useMemo(() => {
+    const matchingPreset = SCENARIO_PRESETS.find((preset) =>
+      MIX_KEYS.every((key) => preset.mixTargets[key] === mixTargets[key])
+    );
+    return matchingPreset?.id ?? null;
+  }, [mixTargets]);
+
+  const handleScenarioPresetClick = (preset: ScenarioPreset) => {
+    if (onApplyScenarioPreset) {
+      onApplyScenarioPreset(preset);
+      return;
+    }
+    onMixTargetChange(preset.mixTargets);
+  };
 
   return (
     <aside className="spatial-planner-sidebar custom-scrollbar">
@@ -154,6 +238,26 @@ export function SpatialPlannerSidebar({
           <div className="sidebar-section__header">
             <SlidersHorizontal className="sidebar-section__header-icon" />
             <h3 className="sidebar-section__label">Planning Mix Targets</h3>
+          </div>
+
+          <div className="scenario-presets" aria-label="Planning scenario presets">
+            <div className="scenario-presets__header">
+              <span>Planning Scenario Presets</span>
+              <small>Choose a preset to quickly configure land-use targets and optimization settings.</small>
+            </div>
+            <div className="scenario-presets__grid">
+              {SCENARIO_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`scenario-preset${activePresetId === preset.id ? ' scenario-preset--active' : ''}`}
+                  onClick={() => handleScenarioPresetClick(preset)}
+                >
+                  <span>{preset.label}</span>
+                  <small>{preset.description}</small>
+                </button>
+              ))}
+            </div>
           </div>
 
           {MIX_KEYS.map((key) => (
