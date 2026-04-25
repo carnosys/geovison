@@ -150,11 +150,11 @@ function buildFallbackGeoJson(rowCount = 5, colCount = 5) {
 
 function getRiskColor(score: number): [number, number, number, number] {
   const r = Math.max(0, Math.min(1, score));
-  if (r <= 0.10) return [22, 101, 52, 200];
-  if (r <= 0.20) return [74, 222, 128, 200];
-  if (r <= 0.30) return [234, 179, 8, 200];
-  if (r <= 0.40) return [249, 115, 22, 200];
-  return [239, 68, 68, 200];
+  if (r <= 0.10) return [22, 163, 74, 245];    // Dark green - very high opacity
+  if (r <= 0.20) return [34, 197, 94, 240];    // Medium green - high opacity
+  if (r <= 0.30) return [202, 138, 4, 240];    // Dark gold - high opacity
+  if (r <= 0.40) return [234, 88, 12, 240];    // Dark orange - high opacity
+  return [220, 38, 38, 245];                   // Dark red - very high opacity
 }
 
 function getLandUseColor(assignment: LandUseAssignment): [number, number, number, number] {
@@ -377,10 +377,9 @@ export function DeckGLMap({
       lineWidthMinPixels: 1,
       lineWidthMaxPixels: 6,
       material: {
-        ambient: 0.8,
-        diffuse: 0.9,
-        shininess: 32,
-        specularColor: [255, 255, 255],
+        ambient: 1.0,
+        diffuse: 0.0,
+        shininess: 0,
       },
       autoHighlight: true,
       highlightColor: [113, 112, 255, 120],
@@ -505,27 +504,27 @@ export function DeckGLMap({
       </div>
 
       {/* Height legend */}
-      <div className="absolute bottom-4 right-4 z-10 bg-[#0B1E39]/95 border border-[#4FFFA7]/40 rounded-lg px-4 py-3 text-xs text-[#D8E2F0] backdrop-blur-sm shadow-xl">
+      <div className="absolute bottom-4 right-4 z-10 bg-[#0B1E39] border border-[#4FFFA7]/40 rounded-lg px-4 py-3 text-xs text-[#D8E2F0] shadow-xl">
         <div className="font-semibold mb-2 text-[#4FFFA7]">Environmental Risk</div>
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#166534' }} />
+            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#16a34a' }} />
             <span>Very Low (0-10%)</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#4ade80' }} />
+            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#22c55e' }} />
             <span>Low (10-20%)</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#eab308' }} />
+            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#ca8a04' }} />
             <span>Medium (20-30%)</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#f97316' }} />
+            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#ea580c' }} />
             <span>High (30-40%)</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#ef4444' }} />
+            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#dc2626' }} />
             <span>Very High (40%+)</span>
           </div>
         </div>
