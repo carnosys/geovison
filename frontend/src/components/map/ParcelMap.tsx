@@ -10,7 +10,9 @@ import type {
 } from '../../types';
 import {
   PLAN_COMPARISON_STYLES,
+  shouldEmphasizeComparisonParcel,
   type ParcelPlanComparison,
+  type PlanComparisonFilter,
 } from '../../utils/planMapComparison';
 import { Loader2 } from 'lucide-react';
 
@@ -61,8 +63,12 @@ interface ParcelMapProps {
   landUsePlanByParcel?: Map<string, LandUseAssignment>;
   /** Optional parcel-level comparison results used by `plan_comparison` mode. */
   planComparisonByParcel?: Map<string, ParcelPlanComparison> | Record<string, ParcelPlanComparison>;
+  /** Optional parcel feature lookup for risk-aware comparison filters. */
+  planComparisonParcelFeatureById?: ReadonlyMap<string, unknown>;
   /** When true in `plan_comparison` mode, unchanged parcels are dimmed further. */
   showOnlyChangedComparisonParcels?: boolean;
+  /** Optional review filter used by `plan_comparison` mode. */
+  planComparisonFilter?: PlanComparisonFilter;
   /** Optional key to force remounting the comparison layer when baseline/comparison changes. */
   planComparisonLayerKey?: string;
   /** Fit map viewport to loaded GeoJSON bounds after load. */
@@ -814,7 +820,9 @@ export function ParcelMap({
   enableRightDragBulkSelect = false,
   landUsePlanByParcel,
   planComparisonByParcel,
+  planComparisonParcelFeatureById,
   showOnlyChangedComparisonParcels = false,
+  planComparisonFilter = 'all',
   planComparisonLayerKey,
   autoFitToData = false,
   lockViewportToData = false,
@@ -1005,13 +1013,17 @@ export function ParcelMap({
       const comparison = planComparisonLookup.get(apn);
       const status = comparison?.status ?? 'missing';
       const baseStyle = PLAN_COMPARISON_STYLES[status];
-      const dimUnchanged = showOnlyChangedComparisonParcels && status === 'unchanged';
+      const legacyChangedOnly = showOnlyChangedComparisonParcels && status === 'unchanged';
+      const comparisonFeature = planComparisonParcelFeatureById?.get(apn) ?? feature;
+      const emphasized = shouldEmphasizeComparisonParcel(comparison, planComparisonFilter, comparisonFeature);
+      const dimForFilter = !emphasized;
+      const isDimmed = legacyChangedOnly || dimForFilter;
 
       return {
-        color: isSelected ? '#f8fafc' : baseStyle.color,
-        weight: isSelected ? 2.5 : dimUnchanged ? 0.2 : baseStyle.weight,
+        color: isSelected ? '#f8fafc' : isDimmed ? '#475569' : baseStyle.color,
+        weight: isSelected ? 2.5 : isDimmed ? 0.2 : baseStyle.weight,
         fillColor: baseStyle.fillColor,
-        fillOpacity: dimUnchanged ? 0.03 : baseStyle.fillOpacity,
+        fillOpacity: isDimmed ? 0.035 : baseStyle.fillOpacity,
       };
     }
 
@@ -1064,7 +1076,9 @@ export function ParcelMap({
     selectedIdSet,
     landUsePlanByParcel,
     planComparisonLookup,
+    planComparisonParcelFeatureById,
     showOnlyChangedComparisonParcels,
+    planComparisonFilter,
   ]);
 
   const constrainedBounds = useMemo<L.LatLngBoundsExpression | undefined>(() => {
@@ -1162,7 +1176,7 @@ export function ParcelMap({
         />
         {processedData && (
           <GeoJSON
-            key={`parcels-${processedData.features?.length || 0}-${selectedParcelIds.join('|')}-${colorMode}-${planComparisonLayerKey ?? ''}-${showOnlyChangedComparisonParcels ? 'changed' : 'all'}`}
+            key={`parcels-${processedData.features?.length || 0}-${selectedParcelIds.join('|')}-${colorMode}-${planComparisonLayerKey ?? ''}-${showOnlyChangedComparisonParcels ? 'changed' : 'all'}-${planComparisonFilter}`}
             data={processedData}
             style={styleFeature as any}
             onEachFeature={handleEachFeature}

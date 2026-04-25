@@ -54,14 +54,19 @@ function buildApiBaseCandidates(baseUrl: string): string[] {
     pushCandidate(baseUrl);
     pushCandidate(origin);
     pushCandidate(`${protocol}//${hostname}:8000`);
+    pushCandidate(`${protocol}//${hostname}:8001`);
     pushCandidate(`${protocol}//localhost:8000`);
+    pushCandidate(`${protocol}//localhost:8001`);
     pushCandidate(`${protocol}//127.0.0.1:8000`);
+    pushCandidate(`${protocol}//127.0.0.1:8001`);
   } else {
     pushCandidate(baseUrl);
   }
 
   pushCandidate('http://localhost:8000');
+  pushCandidate('http://localhost:8001');
   pushCandidate('http://127.0.0.1:8000');
+  pushCandidate('http://127.0.0.1:8001');
 
   return candidates;
 }

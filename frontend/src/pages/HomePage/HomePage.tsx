@@ -13,7 +13,10 @@ import { DashboardLayout } from '../../layouts/DashboardLayout/DashboardLayout';
 import { ParcelMap } from '../../components/map/ParcelMap';
 import { DeckGLMap } from '../../components/map/DeckGLMap/DeckGLMap';
 import { ParcelInfoSidebar } from '../../components/sidebar/ParcelInfoSidebar/ParcelInfoSidebar';
-import { SpatialPlannerSidebar } from '../../components/sidebar/SpatialPlannerSidebar/SpatialPlannerSidebar';
+import {
+  SpatialPlannerSidebar,
+  type ScenarioPreset,
+} from '../../components/sidebar/SpatialPlannerSidebar/SpatialPlannerSidebar';
 import {
   Metrics,
   LandUseZone,
@@ -102,7 +105,7 @@ export function HomePage({
   selectedRegion,
   onOpenView,
 }: HomePageProps) {
-  const { settings } = usePlannerSettings();
+  const { settings, updateSettings } = usePlannerSettings();
   const {
     loadedParcelFeatures,
     loadedFeatureById,
@@ -185,6 +188,23 @@ export function HomePage({
       industrial: mix.industrial / safeTotal,
       green: mix.green / safeTotal,
     };
+  };
+
+  const handleApplyScenarioPreset = (preset: ScenarioPreset) => {
+    setMixTargets(preset.mixTargets);
+    updateSettings((prev) => ({
+      ...prev,
+      scenarioGeneration: {
+        ...prev.scenarioGeneration,
+        basePopulationSize: preset.populationSize,
+        baseGenerations: preset.generations,
+        neighborhoodContinuity: preset.includeAdjacency,
+      },
+    }));
+    setPlannerErrorMessage(null);
+    toast.success(`${preset.label} preset applied.`, {
+      duration: 2200,
+    });
   };
 
   /** Count of selectable parcels from loaded features */
@@ -541,6 +561,7 @@ export function HomePage({
             onClearSelectedParcels={handleClearParcelSelection}
             mixTargets={mixTargets}
             onMixTargetChange={setMixTargets}
+            onApplyScenarioPreset={handleApplyScenarioPreset}
             numOutputPlans={numOutputPlans}
             onNumOutputPlansChange={setNumOutputPlans}
             maxOutputPlans={settings.growthDemand.maxPlanAlternatives}

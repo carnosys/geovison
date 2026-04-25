@@ -68,6 +68,10 @@ class ApiClient {
     pushCandidate('http://localhost:8000/api');
     pushCandidate('http://127.0.0.1:8000');
     pushCandidate('http://127.0.0.1:8000/api');
+    pushCandidate('http://localhost:8001');
+    pushCandidate('http://localhost:8001/api');
+    pushCandidate('http://127.0.0.1:8001');
+    pushCandidate('http://127.0.0.1:8001/api');
 
     return candidates;
   }

@@ -31,6 +31,11 @@ import type {
 } from '../../types';
 import { getOverlayCandidatePlanId, resolveOverlayPlanId } from '../../utils/overlayPlanResolver';
 import { getPlanBadges } from '../../utils/planBadges';
+import {
+  buildPlanReportSummary,
+  capturePlanMapImage,
+  type ConflictSeverity,
+} from '../../utils/planReport';
 import { toast } from 'sonner';
 import { usePlannerSettings } from '../../context/PlannerSettingsContext';
 import { usePlannerWorkspace } from '../../context/PlannerWorkspaceContext';
@@ -139,13 +144,6 @@ const OBJECTIVE_TERM_META: Record<string, { label: string; description: string }
     label: 'Mix Balance Deviation',
     description: 'Difference between actual land-use mix and target mix. Lower is better.',
   },
-};
-
-const LAND_USE_REPORT_COLORS: Record<LandUseAssignment, [number, number, number]> = {
-  residential: [59, 199, 245],
-  commercial: [255, 184, 108],
-  industrial: [239, 68, 68],
-  green: [79, 255, 167],
 };
 
 /** Format timestamp for display */
@@ -317,6 +315,7 @@ export function PlanGalleryPage({
   const [isComparisonMode, setIsComparisonMode] = useState(false);
   const [comparisonPlanIndexes, setComparisonPlanIndexes] = useState<number[]>([]);
   const [comparisonMessage, setComparisonMessage] = useState<string | null>(null);
+  const reportMapRef = useRef<HTMLDivElement | null>(null);
 
   const canSaveMap = generatedPlans.length > 0;
   const planBadgesByIndex = useMemo(
@@ -780,7 +779,7 @@ export function PlanGalleryPage({
     };
   }, [showPlanOverlays, overlayVisibility, activePlanIndex]);
 
-  /** Generate PDF report for selected plan */
+  /** Generate planner-ready PDF report for selected plan */
   const handleGenerateReport = async () => {
     if (!selectedPlan) {
       toast.error('Select a plan before generating a report.');
@@ -790,10 +789,25 @@ export function PlanGalleryPage({
     setIsGeneratingReport(true);
     try {
       const { jsPDF } = await import('jspdf');
-      const selectedPlanNumber = Math.min(activePlanIndex, generatedPlans.length - 1) + 1;
+      const selectedPlanIndex = Math.min(activePlanIndex, generatedPlans.length - 1);
+      const selectedPlanNumber = selectedPlanIndex + 1;
+      const selectedPlanLabel = `Plan ${selectedPlanNumber}`;
       const generatedAt = new Date();
-      const mix = computeMix(selectedPlan);
-      const objectiveTotal = selectedPlan.objectives.reduce((sum, value) => sum + value, 0);
+      const targetMix = latestOptimization?.settings?.target_mix ?? null;
+      const selectedObjectives = Array.isArray(selectedPlan.objectives)
+        ? selectedPlan.objectives
+        : [];
+      const selectedBadges = planBadgesByIndex[selectedPlanIndex] ?? [];
+      const reportSummary = buildPlanReportSummary({
+        selectedPlan,
+        selectedPlanIndex,
+        plans: generatedPlans,
+        objectiveNames,
+        targetMix,
+        parcelFeatureById: loadedFeatureById,
+        badgesByPlan: planBadgesByIndex,
+      });
+      const mapImage = await capturePlanMapImage(reportMapRef.current);
       const activeOverlayLabels = OVERLAY_LAYER_KEYS.filter(
         (layerKey) => overlayVisibility[layerKey]
       ).map((layerKey) => OVERLAY_LAYER_LABELS[layerKey]);
@@ -802,9 +816,6 @@ export function PlanGalleryPage({
           ? activeOverlayLabels.join(', ')
           : 'Enabled (no overlay layers selected)'
         : 'Disabled';
-      const dominantUse = (Object.entries(mix) as Array<[LandUseAssignment, number]>).sort(
-        (a, b) => b[1] - a[1]
-      )[0];
 
       const doc = new jsPDF({
         orientation: 'portrait',
@@ -815,6 +826,7 @@ export function PlanGalleryPage({
       const pageHeight = doc.internal.pageSize.getHeight();
       const margin = 48;
       const contentWidth = pageWidth - margin * 2;
+      const tableBorderColor = [210, 222, 238] as [number, number, number];
       let cursorY = margin;
 
       const ensureSpace = (height: number) => {
@@ -824,20 +836,23 @@ export function PlanGalleryPage({
       };
 
       const addSectionTitle = (title: string) => {
-        ensureSpace(24);
+        ensureSpace(26);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(13);
+        doc.setFontSize(14);
         doc.setTextColor(15, 31, 61);
         doc.text(title, margin, cursorY);
-        cursorY += 18;
+        cursorY += 20;
       };
 
-      const addParagraph = (text: string) => {
+      const addParagraph = (
+        text: string,
+        options: { italic?: boolean; color?: [number, number, number] } = {}
+      ) => {
         const lines = doc.splitTextToSize(text, contentWidth);
         ensureSpace(lines.length * 12 + 8);
-        doc.setFont('helvetica', 'normal');
+        doc.setFont('helvetica', options.italic ? 'italic' : 'normal');
         doc.setFontSize(10);
-        doc.setTextColor(35, 53, 78);
+        doc.setTextColor(...(options.color ?? [35, 53, 78]));
         doc.text(lines, margin, cursorY);
         cursorY += lines.length * 12 + 6;
       };
@@ -850,97 +865,344 @@ export function PlanGalleryPage({
         doc.text(label, margin, cursorY);
         doc.setFont('helvetica', 'normal');
         doc.setTextColor(35, 53, 78);
-        doc.text(value, margin + 180, cursorY);
-        cursorY += 14;
+        const lines = doc.splitTextToSize(value, contentWidth - 190);
+        doc.text(lines, margin + 190, cursorY);
+        cursorY += Math.max(14, lines.length * 12);
+      };
+
+      const addBulletList = (items: string[]) => {
+        for (const item of items) {
+          const lines = doc.splitTextToSize(item, contentWidth - 14);
+          ensureSpace(lines.length * 12 + 4);
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(10);
+          doc.setTextColor(35, 53, 78);
+          doc.text('-', margin, cursorY);
+          doc.text(lines, margin + 14, cursorY);
+          cursorY += lines.length * 12 + 4;
+        }
       };
 
       const addDivider = () => {
         ensureSpace(16);
         doc.setDrawColor(202, 214, 233);
-        doc.setLineWidth(1);
+        doc.setLineWidth(0.8);
         doc.line(margin, cursorY, pageWidth - margin, cursorY);
-        cursorY += 12;
+        cursorY += 14;
+      };
+
+      const formatPercent = (value: number | null | undefined) =>
+        value === null || value === undefined || !Number.isFinite(value)
+          ? 'N/A'
+          : `${value.toFixed(1)}%`;
+      const formatPoints = (value: number | null | undefined) =>
+        value === null || value === undefined || !Number.isFinite(value)
+          ? 'N/A'
+          : `${value.toFixed(1)} pts`;
+      const formatCount = (value: number | null | undefined) =>
+        value === null || value === undefined || !Number.isFinite(value) ? 'N/A' : String(value);
+      const formatObjectiveForReport = (value: number | null | undefined) =>
+        value === null || value === undefined || !Number.isFinite(value)
+          ? 'N/A'
+          : formatObjectiveValue(value);
+      const severityLabel = (severity: ConflictSeverity) => severity;
+
+      const addTable = ({
+        headers,
+        rows,
+        widths,
+        fontSize = 8,
+      }: {
+        headers: string[];
+        rows: string[][];
+        widths: number[];
+        fontSize?: number;
+      }) => {
+        const rowPadding = 4;
+        const lineHeight = fontSize + 3;
+        const headerHeight = lineHeight + rowPadding * 2;
+        const tableWidth = widths.reduce((sum, width) => sum + width, 0);
+
+        const drawHeader = () => {
+          ensureSpace(headerHeight);
+          doc.setFillColor(232, 240, 252);
+          doc.setDrawColor(...tableBorderColor);
+          doc.rect(margin, cursorY, tableWidth, headerHeight, 'FD');
+          let x = margin;
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(fontSize);
+          doc.setTextColor(15, 31, 61);
+          headers.forEach((header, index) => {
+            doc.text(header, x + rowPadding, cursorY + rowPadding + fontSize);
+            x += widths[index];
+          });
+          cursorY += headerHeight;
+        };
+
+        drawHeader();
+        rows.forEach((row, rowIndex) => {
+          const wrappedCells = row.map((cell, index) =>
+            doc.splitTextToSize(String(cell ?? ''), Math.max(20, widths[index] - rowPadding * 2))
+          );
+          const rowHeight =
+            Math.max(1, ...wrappedCells.map((lines) => lines.length)) * lineHeight +
+            rowPadding * 2;
+          if (cursorY + rowHeight > pageHeight - margin) {
+            doc.addPage();
+            cursorY = margin;
+            drawHeader();
+          }
+
+          const fill = rowIndex % 2 === 0 ? 255 : 248;
+          doc.setFillColor(fill, fill === 255 ? 255 : 251, 255);
+          doc.setDrawColor(...tableBorderColor);
+          doc.rect(margin, cursorY, tableWidth, rowHeight, 'FD');
+          let x = margin;
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(fontSize);
+          doc.setTextColor(35, 53, 78);
+          wrappedCells.forEach((lines, index) => {
+            doc.text(lines, x + rowPadding, cursorY + rowPadding + fontSize);
+            x += widths[index];
+          });
+          cursorY += rowHeight;
+        });
+        cursorY += 8;
       };
 
       doc.setFillColor(15, 31, 61);
-      doc.rect(0, 0, pageWidth, 84, 'F');
+      doc.rect(0, 0, pageWidth, 126, 'F');
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(20);
+      doc.setFontSize(13);
+      doc.setTextColor(79, 255, 167);
+      doc.text('GeoVision', margin, 38);
+      doc.setFontSize(23);
       doc.setTextColor(232, 240, 252);
-      doc.text('Land Use Plan Report', margin, 46);
+      doc.text('Land Use Plan Report', margin, 68);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(11);
-      doc.text(`Plan ${selectedPlanNumber} - Planning Summary`, margin, 66);
-
-      cursorY = 110;
-      addSectionTitle('Executive Summary');
-      addParagraph(
-        `This report summarizes Plan ${selectedPlanNumber} for ${selectedRegion}. ` +
-          `The scenario assigns ${selectedPlan.assignments.length} parcels and prioritizes ` +
-          `${LAND_USE_TERM_META[dominantUse[0]].label.toLowerCase()} (${dominantUse[1].toFixed(1)}%). ` +
-          'Use this document as a decision-support brief for stakeholder discussions and policy review.'
+      doc.text(
+        'AI-assisted land-use planning summary for selected parcel assignments',
+        margin,
+        90
       );
+      doc.text(`${selectedPlanLabel} | Generated ${formatTimestamp(generatedAt)}`, margin, 110);
+
+      cursorY = 154;
+      addSectionTitle('Selected Plan Map');
+      if (mapImage) {
+        const imageHeight = Math.min(300, contentWidth * 0.56);
+        ensureSpace(imageHeight + 34);
+        doc.addImage(mapImage, 'PNG', margin, cursorY, contentWidth, imageHeight);
+        cursorY += imageHeight + 14;
+        addParagraph('Figure 1: Generated land-use assignment map for the selected plan.', {
+          italic: true,
+          color: [94, 112, 136],
+        });
+      } else {
+        addParagraph('Map image could not be captured in this export.', {
+          italic: true,
+          color: [150, 72, 0],
+        });
+      }
+      addDivider();
+
+      addSectionTitle('Executive Summary');
+      addParagraph(reportSummary.executiveSummary);
       addDivider();
 
       addSectionTitle('Plan Metadata');
+      addKeyValue('Project', 'GeoVision');
       addKeyValue('Region', selectedRegion || 'N/A');
+      addKeyValue('Selected Plan', selectedPlanLabel);
       addKeyValue('Report Generated', formatTimestamp(generatedAt));
-      addKeyValue('Plan Identifier', `Plan ${selectedPlanNumber}`);
-      addKeyValue('Total Assignments', selectedPlan.assignments.length.toString());
+      addKeyValue('Total Assignments', formatCount(reportSummary.metrics.totalAssigned));
       addKeyValue('Mapped Assignments', `${mappedAssignmentsCount}/${selectedPlanAssignmentCount}`);
       addKeyValue('Overlay Context', overlaySummary);
-      addKeyValue('Prepared By', settings.userAccount.fullName);
-      addKeyValue('Role', settings.userAccount.plannerRole);
-      addKeyValue('Organization', settings.userAccount.organization);
+      addKeyValue('Prepared By', settings.userAccount.fullName || 'N/A');
+      addKeyValue('Role', settings.userAccount.plannerRole || 'N/A');
+      addKeyValue('Organization', settings.userAccount.organization || 'N/A');
       addDivider();
 
-      addSectionTitle('Land-Use Mix');
-      (
-        [
-          ['residential', mix.residential],
-          ['commercial', mix.commercial],
-          ['industrial', mix.industrial],
-          ['green', mix.green],
-        ] as Array<[LandUseAssignment, number]>
-      ).forEach(([key, value]) => {
-        ensureSpace(22);
-        const [r, g, b] = LAND_USE_REPORT_COLORS[key];
-        doc.setFillColor(r, g, b);
-        doc.roundedRect(margin, cursorY - 8, 10, 10, 2, 2, 'F');
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(10);
-        doc.setTextColor(15, 31, 61);
-        doc.text(LAND_USE_TERM_META[key].label, margin + 16, cursorY);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(35, 53, 78);
-        doc.text(`${value.toFixed(1)}%`, pageWidth - margin - 50, cursorY);
-        cursorY += 16;
+      addSectionTitle('Recommendation Badges');
+      if (selectedBadges.length > 0) {
+        selectedBadges.forEach((badge) => {
+          addKeyValue(`Badge: ${badge.label}`, badge.description);
+        });
+      } else {
+        addParagraph('No recommendation badge was available for the selected plan.');
+      }
+      addDivider();
+
+      addSectionTitle('Target Mix vs Actual Mix');
+      if (!reportSummary.targetMixAvailable) {
+        addParagraph('Target mix was not available for this report.', {
+          italic: true,
+          color: [94, 112, 136],
+        });
+      }
+      addTable({
+        headers: ['Land Use', 'Target %', 'Actual %', 'Difference'],
+        rows: reportSummary.mixRows.map((row) => [
+          `${row.label} (${row.count})`,
+          formatPercent(row.targetPercent),
+          formatPercent(row.actualPercent),
+          row.difference === null
+            ? 'N/A'
+            : `${row.difference >= 0 ? '+' : ''}${row.difference.toFixed(1)} pts`,
+        ]),
+        widths: [150, 105, 105, 130],
       });
       addDivider();
 
-      addSectionTitle('Performance Indicators');
-      addKeyValue('Composite Objective Score', formatObjectiveValue(objectiveTotal));
-      selectedPlan.objectives.forEach((value, objectiveIndex) => {
+      addSectionTitle('Plan Metrics Summary');
+      addKeyValue('Total parcels assigned', formatCount(reportSummary.metrics.totalAssigned));
+      reportSummary.mixRows.forEach((row) => {
+        addKeyValue(
+          `${row.label} share`,
+          `${formatPercent(row.actualPercent)} (${row.count} parcels)`
+        );
+      });
+      addKeyValue('Target mix deviation', formatPoints(reportSummary.metrics.targetDeviation));
+      addKeyValue('High-risk built parcels', formatCount(reportSummary.metrics.highRiskBuiltCount));
+      addKeyValue(
+        'Possible zoning conflict count',
+        formatCount(reportSummary.metrics.possibleZoningConflictCount)
+      );
+      addKeyValue(
+        'Composite objective score',
+        formatObjectiveForReport(reportSummary.metrics.objectiveTotal)
+      );
+      selectedObjectives.forEach((value, objectiveIndex) => {
         const rawObjectiveName = objectiveNames[objectiveIndex] || `objective_${objectiveIndex}`;
         const objectiveMeta = getObjectiveMeta(rawObjectiveName);
-        addKeyValue(objectiveMeta.label, formatObjectiveValue(value));
+        addKeyValue(objectiveMeta.label, formatObjectiveForReport(value));
       });
-      addParagraph('Interpretation: lower values generally indicate better objective performance.');
-
-      ensureSpace(30);
-      doc.setFont('helvetica', 'italic');
-      doc.setFontSize(9);
-      doc.setTextColor(94, 112, 136);
-      doc.text(
-        `Prepared for ${settings.userAccount.organization} by ${settings.userAccount.fullName}. ` +
-          'This report is an analytical aid and should be reviewed with planning policy context.',
-        margin,
-        pageHeight - margin
+      addParagraph(
+        'Objective values are planning model scores. Lower values generally indicate better performance unless noted otherwise.',
+        {
+          italic: true,
+          color: [94, 112, 136],
+        }
       );
+      addDivider();
+
+      addSectionTitle('Top Conflicts / Warnings');
+      const topConflicts = reportSummary.conflicts.slice(0, 10);
+      if (topConflicts.length > 0) {
+        addTable({
+          headers: ['Parcel ID', 'Assigned Use', 'Issue', 'Severity'],
+          rows: topConflicts.map((conflict) => [
+            conflict.parcelId,
+            conflict.assignedUse,
+            conflict.issue,
+            severityLabel(conflict.severity),
+          ]),
+          widths: [86, 84, 260, 60],
+          fontSize: 7.5,
+        });
+      } else {
+        addParagraph('No major parcel-level conflicts could be computed from the available frontend data.');
+      }
+      addDivider();
+
+      addSectionTitle('High-Risk Built Parcels');
+      const highRiskRows = reportSummary.highRiskBuiltParcels.slice(0, 10);
+      if (highRiskRows.length > 0) {
+        addTable({
+          headers: ['Parcel ID', 'Assigned Use', 'Risk / Flags', 'Review Note'],
+          rows: highRiskRows.map((parcel) => [
+            parcel.parcelId,
+            parcel.assignedUse,
+            parcel.hazardFlags.length > 0
+              ? `${parcel.riskLabel}; ${parcel.hazardFlags.join(', ')}`
+              : parcel.riskLabel,
+            'Review environmental exposure before approving built-use assignment.',
+          ]),
+          widths: [86, 84, 150, 170],
+          fontSize: 7.5,
+        });
+      } else {
+        addParagraph('No high-risk built-use parcels were identified from available frontend data.');
+      }
+      addDivider();
+
+      addSectionTitle('Plan Comparison Table');
+      addTable({
+        headers: [
+          'Plan',
+          'Badges',
+          'Res %',
+          'Com %',
+          'Ind %',
+          'Green %',
+          'Target Dev.',
+          'Risk Built',
+          'Zoning',
+        ],
+        rows: reportSummary.planComparisonRows.map((row) => [
+          row.planLabel,
+          row.badges,
+          formatPercent(row.residentialPercent),
+          formatPercent(row.commercialPercent),
+          formatPercent(row.industrialPercent),
+          formatPercent(row.greenPercent),
+          formatPoints(row.targetDeviation),
+          formatCount(row.highRiskBuiltCount),
+          formatCount(row.possibleZoningConflictCount),
+        ]),
+        widths: [38, 106, 42, 42, 42, 48, 62, 55, 55],
+        fontSize: 6.8,
+      });
+      addDivider();
+
+      addSectionTitle('Why This Plan?');
+      addParagraph(reportSummary.selectedPlanExplanation);
+      addDivider();
+
+      addSectionTitle('Assumptions and Warnings');
+      addBulletList([
+        'This report is AI-assisted and should be reviewed by a qualified planner.',
+        'Zoning conflicts are estimated from available parcel attributes and may require regulatory confirmation.',
+        'Environmental risk is based on available model outputs and parcel flags.',
+        'Generated land-use assignments are planning alternatives, not final regulatory decisions.',
+        'Map export reflects the visible selected plan at the time the report was generated.',
+      ]);
+      addDivider();
+
+      addSectionTitle('Appendix: Objective Meanings');
+      if (reportSummary.objectiveMeanings.length > 0) {
+        addTable({
+          headers: ['Objective', 'Meaning'],
+          rows: reportSummary.objectiveMeanings.map((objective) => [
+            objective.label,
+            objective.explanation,
+          ]),
+          widths: [150, 340],
+          fontSize: 8,
+        });
+      } else {
+        addParagraph('No objective names were available in the optimization response.');
+      }
+
+      const pageCount = doc.getNumberOfPages();
+      for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
+        doc.setPage(pageNumber);
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(8);
+        doc.setTextColor(94, 112, 136);
+        doc.text(
+          `Prepared for ${settings.userAccount.organization || 'N/A'} by ${
+            settings.userAccount.fullName || 'GeoVision'
+          }. Page ${pageNumber} of ${pageCount}.`,
+          margin,
+          pageHeight - 24
+        );
+      }
 
       const timestampForFile = generatedAt.toISOString().replace(/[:]/g, '-').slice(0, 16);
-      doc.save(`plan-${selectedPlanNumber}-report-${timestampForFile}.pdf`);
-      toast.success(`Plan ${selectedPlanNumber} report generated.`);
+      doc.save(`plan-${selectedPlanNumber}-planner-report-${timestampForFile}.pdf`);
+      toast.success(`${selectedPlanLabel} planner PDF exported.`);
     } catch (error) {
       console.error('[PlanReport] failed to generate report', error);
       toast.error('Unable to generate plan report PDF.');
@@ -1196,13 +1458,13 @@ export function PlanGalleryPage({
                   onClick={handleGenerateReport}
                   disabled={!selectedPlan || isGeneratingReport}
                   className="report-btn"
-                  title="Generate a concise PDF summary for the currently selected plan."
+                  title="Export a planner-ready PDF report for the currently selected plan."
                 >
-                  {isGeneratingReport ? 'Generating PDF...' : 'Generate Report (PDF)'}
+                  {isGeneratingReport ? 'Generating PDF...' : 'Export Planner PDF'}
                 </button>
               </div>
             </div>
-            <div className="map-wrapper map-container">
+            <div ref={reportMapRef} className="map-wrapper map-container">
               {use3D ? (
                 <DeckGLMap
                   geoJsonUrl="/parcels_env_risk_clipped.geojson"

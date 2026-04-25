@@ -28,7 +28,7 @@ def _as_int(value: str | None, default: int, minimum: int | None = None) -> int:
 
 def _default_cors_origins() -> list[str]:
     local_hosts = ("http://localhost", "http://127.0.0.1")
-    local_ports = (3000, 5173, 5174, 5175, 5176)
+    local_ports = (3000, 3001, 3002, 5173, 5174, 5175, 5176)
     return [f"{host}:{port}" for host in local_hosts for port in local_ports]
 
 
