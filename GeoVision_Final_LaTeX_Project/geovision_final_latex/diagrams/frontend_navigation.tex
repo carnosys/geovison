@@ -1,0 +1,36 @@
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=1.1cm and 1.4cm,
+  page/.style={rectangle, rounded corners=3pt, draw=GeoBlue, fill=GeoBlue!8, thick, align=center, text width=3.3cm, minimum height=1.0cm},
+  protected/.style={rectangle, rounded corners=3pt, draw=GeoGreen!80!black, fill=GeoGreen!10, thick, align=center, text width=3.3cm, minimum height=1.0cm},
+  arrow/.style={-Latex, thick, draw=GeoGray}
+]
+\node[page] (welcome) {Welcome Page};
+\node[page, right=of welcome] (login) {Login / Register};
+\node[protected, right=of login] (shell) {Protected MainLayout\\Sidebar Navigation};
+
+\node[protected, below=of shell, xshift=-5.0cm] (workbench) {Workbench\\Command Center};
+\node[protected, right=of workbench] (env) {Environmental Agent\\Map + Optimization};
+\node[protected, right=of env] (layers) {Layers\\Zoning Assistant};
+\node[protected, right=of layers] (plans) {Plan Gallery\\Compare + Save + PDF};
+\node[protected, right=of plans] (copilot) {Copilot\\SSE Chat};
+\node[protected, below=of plans] (settings) {Settings\\Planner Preferences};
+
+\draw[arrow] (welcome) -- (login);
+\draw[arrow] (login) -- node[above, font=\scriptsize]{token valid} (shell);
+\draw[arrow] (shell) -- (workbench);
+\draw[arrow] (shell) -- (env);
+\draw[arrow] (shell) -- (layers);
+\draw[arrow] (shell) -- (plans);
+\draw[arrow] (shell) -- (copilot);
+\draw[arrow] (shell) -- (settings);
+\draw[arrow] (workbench) -- (env);
+\draw[arrow] (workbench) -- (layers);
+\draw[arrow] (env) -- node[above, font=\scriptsize]{generated plans} (plans);
+\draw[arrow] (plans) -- node[right, font=\scriptsize]{saved map reopen} (env);
+\end{tikzpicture}}
+\caption{Frontend navigation and protected dashboard views}
+\label{fig:frontend-navigation}
+\end{figure}

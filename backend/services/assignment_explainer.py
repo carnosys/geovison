@@ -109,6 +109,7 @@ def explain_assignment(
     parcel_properties: Mapping[str, Any],
     assigned_use: str,
     target_mix: Mapping[str, float] | None = None,
+    spatial_context: Mapping[str, Any] | None = None,
 ) -> Dict[str, Any]:
     """
     Explain why a parcel received a specific land-use assignment.
@@ -390,7 +391,20 @@ def explain_assignment(
         )
 
     # ------------------------------------------------------------------
-    # 8. Build an honest headline
+    # 8. Spatial compatibility / neighbour-aware explanation
+    # ------------------------------------------------------------------
+    spatial_summary: Dict[str, Any] | None = None
+    if isinstance(spatial_context, Mapping) and spatial_context:
+        spatial_summary = dict(spatial_context)
+
+        for reason in spatial_summary.get("reasons") or []:
+            _append_unique(reasons, str(reason))
+
+        for warning in spatial_summary.get("warnings") or []:
+            _append_unique(warnings, str(warning))
+
+    # ------------------------------------------------------------------
+    # 9. Build an honest headline
     # ------------------------------------------------------------------
     headline_reasons: list[str] = []
 
@@ -411,6 +425,12 @@ def explain_assignment(
     ):
         headline_reasons.append("the scenario needs this land-use category to meet the target mix")
 
+    if spatial_summary and int(spatial_summary.get("neighbor_pairs_evaluated") or 0) > 0:
+        if int(spatial_summary.get("conflict_pairs") or 0) > 0:
+            headline_reasons.append("nearby land-use compatibility creates a review concern")
+        elif int(spatial_summary.get("compatible_pairs") or 0) > 0:
+            headline_reasons.append("nearby assignments support spatial compatibility")
+
     if assigned_score < 0.30 and assigned != best_suitability_use:
         headline = (
             f"This parcel was assigned as {assigned_upper}, but the explanation indicates a trade-off: "
@@ -428,20 +448,21 @@ def explain_assignment(
         )
 
     return {
-        "assigned_use": assigned,
-        "headline": headline,
-        "reasons": reasons,
-        "warnings": warnings,
-        "risk_level": risk_level,
-        "best_suitability_use": best_suitability_use,
-        "scores": {
-            "suitability": suitability_scores,
-            "assigned_use_score": assigned_score,
-            "best_use_score": best_score,
-            "suitability_gap": suitability_gap,
-            "suitability_rank": assigned_rank,
-            "environmental_risk": risk,
-            "allowed_uses": allowed_uses,
-            "target_mix_for_assigned_use": target_pct,
-        },
-    }
+    "assigned_use": assigned,
+    "headline": headline,
+    "reasons": reasons,
+    "warnings": warnings,
+    "risk_level": risk_level,
+    "best_suitability_use": best_suitability_use,
+    "spatial_context": spatial_summary,
+    "scores": {
+        "suitability": suitability_scores,
+        "assigned_use_score": assigned_score,
+        "best_use_score": best_score,
+        "suitability_gap": suitability_gap,
+        "suitability_rank": assigned_rank,
+        "environmental_risk": risk,
+        "allowed_uses": allowed_uses,
+        "target_mix_for_assigned_use": target_pct,
+    },
+}

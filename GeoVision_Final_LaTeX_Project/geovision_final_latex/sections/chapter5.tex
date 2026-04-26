@@ -1,0 +1,113 @@
+\chapter{Iteration Plan and Project Management}
+
+This chapter presents a retrospective iteration plan. It explains how the project moved from a broad idea to a working repository with integrated frontend, backend, persistence, caching, testing, and reporting features.
+
+\section{Development Methodology}
+
+GeoVision followed an incremental and integration-first methodology. The team repeatedly selected a core workflow, implemented the minimum backend and frontend pieces needed to make it usable, tested the flow, then improved the surrounding UI and documentation. This method was more suitable than a strict waterfall approach because the project combined GIS, AI, optimization, RAG, and full-stack engineering.
+
+\section{Major Iterations}
+
+\begin{table}[H]
+\centering
+\caption{Major development iterations}
+\label{tab:iterations}
+\begin{tabularx}{\textwidth}{L{3.0cm}Y L{3.0cm}}
+\toprule
+\textbf{Iteration} & \textbf{Main Work} & \textbf{Result} \\
+\midrule
+Foundation & FastAPI app, React app, authentication, dashboard shell, map components, basic configuration. & Users could access a protected app and view planning pages. \\
+GIS and environmental view & Parcel GeoJSON loading, 2D/3D map components, risk coloring, parcel selection, planner settings. & Parcel-centric workflows became possible. \\
+Optimization integration & Spatial optimizer endpoint, target mix controls, scenario presets, interactive caps, plan gallery. & Users could generate and compare alternatives. \\
+Zoning and copilot & RAG endpoint, zoning chat panel, session memory, copilot streaming endpoint, frontend stream handling. & Regulatory and conversational support were added. \\
+Explainability and reporting & Assignment explainer, counterfactual risk analysis, plan badges, high-risk parcel review, PDF export with map image. & Generated plans became easier to justify and present. \\
+Persistence and operations & PostgreSQL migration path, saved maps CRUD, Redis cache hooks, Docker Compose, tests. & The app became closer to a deployable full-stack system. \\
+Documentation finalization & LaTeX report, editable diagrams, endpoint inventory, validation summary. & The report aligns with current repository behavior. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Retrospective Gantt Chart}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[x=1.0cm,y=0.75cm]
+  \draw[->, thick] (0,0) -- (12.5,0) node[right]{Time};
+  \foreach \x/\m in {0/Phase 1,2/Phase 2,4/Phase 3,6/Phase 4,8/Phase 5,10/Phase 6,12/Final} {
+    \draw (\x,0.1) -- (\x,-0.1) node[below, font=\scriptsize]{\m};
+  }
+  \tikzstyle{bar}=[rounded corners=2pt, draw=GeoBlue, fill=GeoBlue!18, minimum height=0.45cm]
+  \node[bar, anchor=west, minimum width=2.1cm] at (0,1) {Backend foundation};
+  \node[bar, anchor=west, minimum width=2.5cm] at (1.5,2) {Frontend dashboard};
+  \node[bar, anchor=west, minimum width=2.4cm] at (3.2,3) {Map and selection};
+  \node[bar, anchor=west, minimum width=2.8cm] at (4.6,4) {Optimization};
+  \node[bar, anchor=west, minimum width=2.5cm] at (6.0,5) {RAG and copilot};
+  \node[bar, anchor=west, minimum width=2.4cm] at (7.7,6) {Explanations and PDF};
+  \node[bar, anchor=west, minimum width=2.2cm] at (9.0,7) {Persistence and Redis};
+  \node[bar, anchor=west, minimum width=2.5cm] at (10.0,8) {Testing and report};
+  \foreach \y/\label in {1/Backend,2/UI Shell,3/GIS,4/Optimizer,5/AI Workflows,6/Reporting,7/Operations,8/Documentation} {
+    \node[left, font=\scriptsize] at (-0.1,\y) {\label};
+  }
+\end{tikzpicture}}
+\caption{Retrospective project timeline}
+\label{fig:gantt}
+\end{figure}
+
+\section{Risk Management}
+
+\begin{longtable}{L{3.4cm}L{5.7cm}L{5.0cm}}
+\caption{Project risks and mitigation strategies}\label{tab:risks}\\
+\toprule
+\textbf{Risk} & \textbf{Impact} & \textbf{Mitigation} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Risk} & \textbf{Impact} & \textbf{Mitigation} \\
+\midrule
+\endhead
+Optimization latency & Large parcel selections can make NSGA-II and adjacency inference slow. & Apply frontend smart scaling and backend interactive caps; disable adjacency for very large selections. \\
+RAG dependency failure & Missing vector store or model configuration can break zoning chat. & Provide placeholder/fallback response and local lookup enrichment. \\
+Architecture drift & Earlier diagrams may not match final code. & Document repository truth and use current routes, pages, and services as source of claims. \\
+Data persistence gap & Browser-only generated plans are lost after reload. & Add saved maps table, CRUD endpoints, frontend save/open flow, and migration. \\
+Deployment complexity & Multiple services can be hard to run manually. & Use Docker Compose with frontend, backend, PostgreSQL, Redis, and migration service. \\
+CORS and base URL issues & Frontend may call wrong backend origin during local or container deployment. & Use CORS origin configuration and frontend base URL fallback candidates. \\
+Report usefulness & Plain export may not satisfy planner review needs. & Include map capture, mix comparison, conflicts, badges, selected plan explanation, and objective appendix. \\
+\bottomrule
+\end{longtable}
+
+\section{Team Distribution}
+
+The work can be fairly divided across three members by responsibility area rather than by page count alone:
+
+\begin{table}[H]
+\centering
+\caption{Recommended final report and implementation ownership}
+\label{tab:team-distribution}
+\begin{tabularx}{\textwidth}{L{3.4cm}Y}
+\toprule
+\textbf{Team Member} & \textbf{Suggested Ownership} \\
+\midrule
+Syed Muhammad Rehan & Literature review, problem framing, zoning RAG discussion, validation narrative, proofreading, and final academic consistency. \\
+Muhammad Taha Nafis & Backend architecture, APIs, authentication, PostgreSQL/Alembic, Redis caching, saved maps, deployment, and endpoint inventory. \\
+Yousaf Maaz & Frontend pages, map interaction, Workbench, Plan Gallery, PDF report, assignment explanation UI, diagrams, and UI workflow documentation. \\
+Shared & Abstract, conclusion, screenshots if added later, final formatting, plagiarism review, and demo preparation. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+This distribution is fair because each member owns a coherent slice of the product and report while still requiring cross-review.
+
+\section{Development Tools}
+
+\begin{itemize}
+  \item \textbf{Version control:} Git and GitHub for branch-based collaboration.
+  \item \textbf{Backend tooling:} Python, FastAPI, pytest, Alembic, psycopg2, SQLAlchemy models, Redis client.
+  \item \textbf{Frontend tooling:} React, TypeScript, Vite, npm, Leaflet, deck.gl, jsPDF.
+  \item \textbf{Deployment tooling:} Dockerfiles and Docker Compose.
+  \item \textbf{Documentation tooling:} LaTeX, TikZ, BibTeX, and project markdown notes.
+\end{itemize}
+
+\section{Conclusion}
+
+GeoVision matured by repeatedly narrowing broad ideas into working and testable flows. The final iteration added persistence, caching, and report quality improvements, making the system more useful for planner review and more defensible as an FYP deliverable.

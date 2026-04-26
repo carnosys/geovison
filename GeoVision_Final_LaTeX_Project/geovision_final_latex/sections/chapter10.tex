@@ -1,0 +1,59 @@
+\chapter{Limitations and Future Enhancements}
+
+GeoVision is a strong FYP prototype, but it is not a production planning authority system. This chapter documents current limitations and future improvements.
+
+\section{Current Limitations}
+
+\subsection{Static GIS Data}
+
+The current frontend primarily loads parcel data from static GeoJSON files. This is reliable for demonstration but does not provide live municipal GIS updates, versioning, or official data synchronization.
+
+\subsection{Limited Production Authorization}
+
+The system supports authentication and user-scoped saved maps, but it does not yet implement complex organization roles, project-level permissions, reviewer roles, audit logs, or approval workflows.
+
+\subsection{RAG Dependency and Data Coverage}
+
+The zoning RAG workflow depends on available document chunks, persisted vector data, and model-provider configuration. The system includes fallback behavior, but answer quality depends on document quality and retrieval coverage.
+
+\subsection{Optimization Scope}
+
+The optimizer is designed for interactive alternatives rather than final authoritative plans. It uses available parcel attributes, objective functions, target mix, and constraints, but does not represent every possible planning, legal, economic, or community factor.
+
+\subsection{Frontend Test Automation}
+
+The backend has strong pytest coverage, but the frontend would benefit from automated component and end-to-end tests for map interaction, saved maps, PDF export, and copilot streaming.
+
+\section{Future Enhancements}
+
+\subsection{Live GIS Data Ingestion}
+
+A future version can add upload and ingestion pipelines for shapefiles, GeoPackages, WFS services, or official city parcel APIs. This would make the system suitable for multiple regions instead of fixed frontend assets.
+
+\subsection{Project Workspaces}
+
+Saved maps can be extended into project workspaces containing multiple planning scenarios, collaborators, comments, review status, and final recommendation history.
+
+\subsection{Advanced Role-Based Access Control}
+
+Future authentication can include planner, reviewer, admin, and public viewer roles. This would allow shared planning projects without exposing all saved maps to every user.
+
+\subsection{Improved Optimization Objectives}
+
+The optimizer can be improved with objectives for road access, service proximity, transit access, development capacity, equity, land value, infrastructure cost, and public facility access. These objectives should remain explainable.
+
+\subsection{Richer Explanation Layer}
+
+The assignment explainer can be extended to include a weighted evidence breakdown, zoning excerpts, risk contributions, nearest-neighbor context, and counterfactual recommendations.
+
+\subsection{Frontend End-to-End Tests}
+
+Playwright or Cypress tests can validate login, parcel selection, optimization, saved map persistence, report export, and copilot streaming in a browser environment.
+
+\subsection{Production Deployment}
+
+A production deployment should include HTTPS, reverse proxy hardening, secure secrets, backup strategy, observability, structured logging, health checks, and resource limits.
+
+\section{Conclusion}
+
+The limitations are expected for an academic project, but the architecture leaves room for realistic extension. The strongest future direction is to evolve GeoVision from a single-user planning prototype into a collaborative, data-ingestion-capable planning workspace.

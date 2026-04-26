@@ -1,0 +1,103 @@
+\documentclass{fast-nuces-bs}
+
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{xspace}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{makecell}
+\usepackage{multirow}
+\usepackage{titlesec}
+\usepackage{tikz-uml}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, shapes.multipart, fit, calc, backgrounds, shadows, decorations.pathreplacing}
+
+\definecolor{GeoGreen}{RGB}{29,174,102}
+\definecolor{GeoBlue}{RGB}{15,49,93}
+\definecolor{GeoCyan}{RGB}{22,147,165}
+\definecolor{GeoGold}{RGB}{209,151,38}
+\definecolor{GeoRed}{RGB}{185,67,67}
+\definecolor{GeoGray}{RGB}{92,107,125}
+\definecolor{SoftBg}{RGB}{245,248,252}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\apipath}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\file}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\statuslive}{\textbf{Live}}
+\newcommand{\statusbackend}{\textbf{Backend only}}
+\newcommand{\statusplanned}{\textbf{Future extension}}
+
+\lstdefinestyle{geocode}{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  backgroundcolor=\color{SoftBg},
+  rulecolor=\color{GeoGray},
+  showstringspaces=false
+}
+
+% Information about the Thesis
+\department{Department of Computer Science}
+\faculty{Computer Science}
+\degreeyear{2026}
+\degreemonth{June}
+\degreename{Software Engineering}
+\campuscity{Peshawar}
+\authorone{Syed Muhammad Rehan}{22P-9145}
+\authortwo{Muhammad Taha Nafis}{22P-9299}
+\authorthree{Yousaf Maaz}{22P-9349}
+\supervisor{Mr. Fazl-e-Basit}
+\cosupervisor{Ms Sara Rehmat}
+\sessionduration{2022-2026}
+\deanname{Dr. Dean Computing}
+\directorname{Dr. Director of the Campus}
+\hodname{Dr. Qasim Jaan}
+\fypcoordinatorname{Riaz Nawab}
+\title{GeoVision: AI-Powered GIS Platform for Intelligent Land-Use Planning and Environmental Risk Assessment}
+
+\begin{document}
+
+\begin{acknowledgements}
+We would like to express our sincere gratitude to our supervisor, Mr. Fazl-e-Basit, and our co-supervisor, Ms Sara Rehmat, for their guidance, support, and technical direction throughout the development of GeoVision. Their feedback helped us move from an ambitious planning idea toward a coherent full-stack system that can be demonstrated and defended.
+
+We are also grateful to the Department of Computer Science at FAST-NUCES Peshawar for providing the academic environment, evaluation structure, and resources needed to complete this final year project. We thank our families, friends, and peers for their encouragement during design, implementation, testing, and documentation.
+
+Finally, we acknowledge the open-source communities behind React, FastAPI, PostgreSQL, Redis, Leaflet, deck.gl, ChromaDB, XGBoost, and the geospatial Python ecosystem. These tools made it possible to build an interactive planning platform within the constraints of an undergraduate project.
+\end{acknowledgements}
+
+\begin{abstract}
+Urban land-use planning requires planners to combine parcel geometry, environmental risk, zoning rules, policy targets, and scenario comparison. In practice, these activities are often spread across separate GIS tools, static documents, spreadsheets, and manual review processes. GeoVision addresses this problem through an integrated web platform for parcel-centric planning, environmental risk interpretation, zoning question answering, multi-objective land-use optimization, saved planning outputs, and planner-ready reporting.
+
+The implemented system uses a React and TypeScript frontend with a FastAPI backend. The frontend contains a protected dashboard with a Workbench command center, an Environmental Agent page for parcel selection and optimization, a Layers page with parcel-aware zoning chat, a Plan Gallery for comparing generated alternatives, a Copilot page for streamed planning assistance, and a Settings page for planner preferences. The backend exposes endpoints for authentication, suitability scoring, zoning RAG, spatial optimization, assignment explanation, saved maps, counterfactual risk analysis, copilot streaming, and asynchronous orchestration jobs. PostgreSQL stores users and saved map artifacts, Redis supports optional optimization caching and job persistence, and Alembic manages database schema evolution.
+
+The project contribution is the integration of AI-assisted planning functions into one inspectable workflow. GeoVision does not replace professional planning judgment; instead, it reduces early-stage analysis friction by connecting parcel maps, environmental indicators, regulatory context, optimization alternatives, explanations, and exportable reports. The final thesis documents the current repository behavior rather than an aspirational architecture, and it includes editable LaTeX diagrams for the system architecture, backend components, database model, optimization workflow, RAG pipeline, copilot stream, saved plan workflow, deployment view, and testing strategy.
+\end{abstract}
+
+\include{sections/chapter1}
+\include{sections/chapter2}
+\include{sections/chapter3}
+\include{sections/chapter4}
+\include{sections/chapter5}
+\include{sections/chapter6}
+\include{sections/chapter7}
+\include{sections/chapter8}
+\include{sections/chapter9}
+\include{sections/chapter10}
+\include{sections/conclusion}
+\appendix
+\include{sections/appendixA}
+
+\bibliographystyle{plainnat}
+\bibliography{bib}
+\addcontentsline{toc}{chapter}{References}
+
+\end{document}

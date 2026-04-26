@@ -82,6 +82,56 @@ class RedisStore:
         if ttl_seconds > 0:
             self._client.expire(self.build_key(key), int(ttl_seconds))
 
+    def geoadd(self, key: str, longitude: float, latitude: float, member: str) -> None:
+        self._client.geoadd(
+            self.build_key(key),
+            (float(longitude), float(latitude), str(member)),
+        )
+
+    def geosearch_by_member(
+        self,
+        key: str,
+        member: str,
+        radius_m: float,
+        limit: Optional[int] = None,
+        withdist: bool = True,
+    ) -> list[tuple[str, Optional[float]]]:
+        kwargs: dict[str, Any] = {
+            "name": self.build_key(key),
+            "member": str(member),
+            "unit": "m",
+            "radius": float(radius_m),
+            "sort": "ASC",
+            "withdist": withdist,
+        }
+        if limit is not None:
+            kwargs["count"] = int(limit)
+
+        raw_results = self._client.geosearch(**kwargs)
+        normalized: list[tuple[str, Optional[float]]] = []
+        for item in raw_results or []:
+            if isinstance(item, dict):
+                member_value = item.get("member") or item.get("name") or item.get("value")
+                distance_value = item.get("dist") or item.get("distance") or item.get("distance_m")
+            elif isinstance(item, (list, tuple)):
+                member_value = item[0] if item else None
+                distance_value = item[1] if len(item) > 1 else None
+            else:
+                member_value = item
+                distance_value = None
+
+            member_text = str(member_value).strip() if member_value is not None else ""
+            if not member_text:
+                continue
+
+            try:
+                distance_m = float(distance_value) if distance_value is not None else None
+            except (TypeError, ValueError):
+                distance_m = None
+            normalized.append((member_text, distance_m))
+
+        return normalized
+
 
 _REDIS_STORE_UNINITIALIZED = object()
 _redis_store: object | RedisStore | None = _REDIS_STORE_UNINITIALIZED

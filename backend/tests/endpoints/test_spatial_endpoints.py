@@ -293,3 +293,122 @@ def test_spatial_optimize_interactive_mode_caps_settings(client, monkeypatch, sa
     assert data["settings"]["population_size"] == 24
     assert data["settings"]["generations"] == 12
     assert "Interactive mode capped population/generations" in data["warnings"][0]
+
+
+def test_spatial_optimize_rejects_invalid_spatial_neighbor_radius(
+    sample_polygon_feature,
+):
+    """Spatial compatibility radius should be validated when sent by the frontend."""
+    import main
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        main.SpatialOptimizeRequest(
+            **{
+            "parcels": [sample_polygon_feature],
+            "population_size": 10,
+            "generations": 1,
+            "use_spatial_compatibility": True,
+            "spatial_neighbor_radius_m": 6000,
+            }
+        )
+
+
+def test_spatial_optimize_includes_spatial_compatibility_fields_when_enabled(
+    monkeypatch,
+):
+    """Enabled spatial compatibility should add one objective and plan-level summary fields."""
+    import main
+
+    class RecordingSpatialOptimizer:
+        def __init__(self, config, objective_functions):
+            self.config = config
+            self.objective_functions = tuple(objective_functions)
+
+        def optimize_geojson_features(
+            self,
+            features,
+            include_adjacency,
+            adjacency_predicate,
+            progress_callback=None,
+            progress_every_generations=10,
+        ):
+            assignments = [
+                SimpleNamespace(parcel_id="parcel-1", use_code=2, use_label="industrial"),
+                SimpleNamespace(parcel_id="parcel-2", use_code=0, use_label="residential"),
+            ]
+            plan = SimpleNamespace(
+                rank=0,
+                crowding_distance=1.0,
+                objectives=[0.1 for _ in self.objective_functions],
+                assignments=assignments,
+            )
+            objective_names = tuple(
+                getattr(function, "__name__", f"objective_{index}")
+                for index, function in enumerate(self.objective_functions)
+            )
+            return SimpleNamespace(objective_names=objective_names, plans=[plan])
+
+    def nearby_feature(parcel_id: str, lon: float, lat: float, risk: float = 0.0) -> dict:
+        delta = 0.0001
+        return {
+            "type": "Feature",
+            "id": parcel_id,
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                    [
+                        [lon - delta, lat - delta],
+                        [lon + delta, lat - delta],
+                        [lon + delta, lat + delta],
+                        [lon - delta, lat + delta],
+                        [lon - delta, lat - delta],
+                    ]
+                ],
+            },
+            "properties": {
+                "APN": parcel_id,
+                "centroid": {"x": lon, "y": lat},
+                "environmental_risk": risk,
+            },
+        }
+
+    monkeypatch.setattr(main, "SpatialOptimizer", RecordingSpatialOptimizer)
+
+    body = main.SpatialOptimizeRequest(
+        **{
+            "parcels": [
+                nearby_feature("parcel-1", -117.0, 32.0, 0.2),
+                nearby_feature("parcel-2", -117.0005, 32.0, 0.2),
+            ],
+            "target_mix": {"residential": 50, "industrial": 50},
+            "num_output_plans": 1,
+            "population_size": 10,
+            "generations": 1,
+            "include_adjacency": False,
+            "debug": True,
+            "use_spatial_compatibility": True,
+            "spatial_neighbor_radius_m": 250,
+            "spatial_compatibility_weight": 0.15,
+        }
+    )
+
+    data = main.spatial_optimize(None, body)
+    assert "spatial_compatibility_penalty" in data["objective_names"]
+    assert data["settings"]["use_spatial_compatibility"] is True
+    assert data["settings"]["spatial_neighbor_radius_m"] == 250
+    assert data["settings"]["spatial_compatibility_weight"] == 0.15
+    assert data["settings"]["spatial_neighbor_pairs"] == 1
+
+    plan = data["plans"][0]
+    assert 0.0 <= plan["spatial_compatibility_score"] <= 1.0
+    assert plan["spatial_compatibility_summary"] == {
+        "neighbor_pairs_evaluated": 1,
+        "compatible_pairs": 0,
+        "conflict_pairs": 1,
+        "green_buffer_pairs": 0,
+        "industrial_residential_conflicts": 1,
+    }
+    assert plan["spatial_compatibility_warnings"] == [
+        "1 industrial-residential proximity conflict was detected."
+    ]

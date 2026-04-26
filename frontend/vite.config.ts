@@ -2,7 +2,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react-swc';
 import path from 'path';
 
-const backendProxyTarget = process.env.VITE_DEV_PROXY_TARGET || 'http://localhost:8000';
+const backendProxyTarget =
+  process.env.VITE_DEV_PROXY_TARGET || 'http://localhost:8000';
 
 export default defineConfig({
   plugins: [react()],
@@ -48,44 +49,44 @@ export default defineConfig({
       '@radix-ui/react-alert-dialog@1.1.6': '@radix-ui/react-alert-dialog',
       '@radix-ui/react-accordion@1.2.3': '@radix-ui/react-accordion',
       '@': path.resolve(__dirname, './src'),
+    },
+  },
+  build: {
+    target: 'esnext',
+    outDir: 'build',
+  },
+  server: {
+    port: 3000,
+    open: false,
+    proxy: {
+      '/auth': {
+        target: backendProxyTarget,
+        changeOrigin: true,
+      },
+      '/api': {
+        target: backendProxyTarget,
+        changeOrigin: true,
+      },
+      '/spatial': {
+        target: backendProxyTarget,
+        changeOrigin: true,
+      },
+      '/rag': {
+        target: backendProxyTarget,
+        changeOrigin: true,
+      },
+      '/copilot': {
+        target: backendProxyTarget,
+        changeOrigin: true,
+      },
+      '/risk': {
+        target: backendProxyTarget,
+        changeOrigin: true,
+      },
+      '/predict_suitability': {
+        target: backendProxyTarget,
+        changeOrigin: true,
       },
     },
-    build: {
-      target: 'esnext',
-      outDir: 'build',
-    },
-    server: {
-      port: 3000,
-      open: false,
-      proxy: {
-        '/auth': {
-          target: backendProxyTarget,
-          changeOrigin: true,
-        },
-        '/api': {
-          target: backendProxyTarget,
-          changeOrigin: true,
-        },
-        '/spatial': {
-          target: backendProxyTarget,
-          changeOrigin: true,
-        },
-        '/rag': {
-          target: backendProxyTarget,
-          changeOrigin: true,
-        },
-        '/copilot': {
-          target: backendProxyTarget,
-          changeOrigin: true,
-        },
-        '/risk': {
-          target: backendProxyTarget,
-          changeOrigin: true,
-        },
-        '/predict_suitability': {
-          target: backendProxyTarget,
-          changeOrigin: true,
-        },
-      },
-    },
-  });
+  },
+});

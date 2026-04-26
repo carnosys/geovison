@@ -1,0 +1,160 @@
+\chapter{Software Requirements Specification}
+
+This chapter specifies the functional and non-functional requirements of GeoVision based on the current implementation. It distinguishes live frontend/backend features from backend-only capabilities and future extensions.
+
+\section{Feature Inventory}
+
+\begin{longtable}{L{3.2cm}L{7.0cm}L{3.4cm}}
+\caption{Implemented feature inventory}\label{tab:feature-inventory}\\
+\toprule
+\textbf{Feature} & \textbf{Description} & \textbf{Status} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Feature} & \textbf{Description} & \textbf{Status} \\
+\midrule
+\endhead
+Authentication & Registration, login, logout endpoint, current-user endpoint, JWT access token, protected frontend route. & \statuslive \\
+Workbench dashboard & Command-center page summarizing loaded parcels, selected parcels, risks, plans, next actions, and workflow readiness. & \statuslive \\
+Parcel maps & Leaflet and deck.gl parcel surfaces using GeoJSON assets, selection state, selected parcel IDs, and loaded feature registration. & \statuslive \\
+Scenario presets & Preset buttons for balanced growth, housing priority, conservation, low-risk development, and related mix configurations. & \statuslive \\
+Spatial optimization & NSGA-II based plan generation with target mix, population size, generations, adjacency option, debug timeline, and warnings. & \statuslive \\
+Assignment explanation & Parcel-specific reason, warnings, risk label, best-use context, and planning impact for generated plan assignments. & \statuslive \\
+Zoning RAG chat & Parcel-aware zoning question answering with session memory and fallback behavior. & \statuslive \\
+Copilot streaming & Server-Sent Events based planner copilot stream with staged tool execution. & \statuslive \\
+Risk counterfactuals & Toggle hazard flags and compare original and counterfactual risk scores. & \statuslive \\
+Plan gallery & Compare generated plans, inspect assignments, view overlays, and export planner report PDF. & \statuslive \\
+Saved maps & Save generated optimization results to PostgreSQL, list saved maps, open saved maps, update metadata, and delete saved maps. & \statuslive \\
+Redis optimization cache & Optional cache key generation and Redis storage for spatial optimization responses when debug mode is off. & \statuslive / optional \\
+Direct suitability endpoint & Return GeoJSON feature collection with suitability values through \apipath{/predict_suitability}. & \statusbackend \\
+Spatial geometry generation & Generate subdivisions, buffers, Voronoi, or grid outputs through \apipath{/spatial/generate}. & \statusbackend \\
+Async orchestration & Start planning jobs and poll status/results through \apipath{/orchestrator/*}. & \statusbackend \\
+\bottomrule
+\end{longtable}
+
+\section{Functional Requirements}
+
+\subsection{FR1: Authentication and Protected Access}
+
+The system shall allow users to register and log in with credentials. The backend shall hash stored passwords and issue JWT access tokens. The frontend shall store authentication state and protect the dashboard route from unauthenticated access.
+
+\subsection{FR2: Workbench Command Center}
+
+The system shall provide a Workbench page that summarizes loaded parcel count, selected parcel count, selected area, average environmental risk, dominant constraints, generated plan count, latest optimization status, and next recommended actions.
+
+\subsection{FR3: Parcel Visualization and Selection}
+
+The system shall render parcel GeoJSON data on a map. Users shall be able to select parcels, maintain a primary parcel, select all loaded parcels, clear selections, and reuse selected features across optimization, zoning, copilot, and plan review workflows.
+
+\subsection{FR4: Scenario Configuration}
+
+The system shall allow planners to configure target land-use mix, number of output plans, population size, generations, adjacency behavior, and diagnostics settings. Scenario presets shall update both target mix and relevant optimization controls.
+
+\subsection{FR5: Spatial Optimization}
+
+The system shall submit selected parcel GeoJSON features and planner settings to \apipath{/spatial/optimize}. The backend shall normalize target mix, apply interactive caps where needed, optionally infer adjacency, execute NSGA-II, and return candidate plans with objective names, assignments, settings, warnings, and debug timeline.
+
+\subsection{FR6: Assignment Explanation}
+
+The system shall explain why a parcel was assigned a specific land use. The explanation shall consider assigned use, environmental risk, hazard flags, suitability values, target mix, and zoning-related clues where available. The frontend shall display reasons and warnings in the Plan Gallery.
+
+\subsection{FR7: Zoning RAG Chat}
+
+The system shall support zoning questions tied to a selected APN and parcel properties. The backend shall maintain session context so follow-up questions can reuse the parcel context. If retrieval or model configuration is unavailable, the system shall return a clear fallback response rather than failing silently.
+
+\subsection{FR8: Planner Copilot}
+
+The system shall stream copilot responses through Server-Sent Events. Events shall allow the frontend to render progress, tool execution, text chunks, final answers, and errors.
+
+\subsection{FR9: Saved Maps}
+
+The system shall allow authenticated users to save generated maps with a name, optional description, selected plan rank, input parcels, and optimization result. Users shall be able to list, open, update, and delete their saved maps. Saved maps shall be scoped to the authenticated user.
+
+\subsection{FR10: Planner PDF Report}
+
+The system shall export a selected plan as a planner-ready PDF from the frontend. The report shall include a captured map image when possible, executive summary, metadata, recommendation badges, target mix vs actual mix, objective summary, conflicts, high-risk built parcels, comparison table, selected plan explanation, assumptions, warnings, and objective meanings.
+
+\subsection{FR11: Deployment and Migration}
+
+The system shall provide a Docker Compose deployment path with frontend, backend, PostgreSQL, Redis, and migration services. The backend database schema shall be initialized and evolved through Alembic migrations.
+
+\section{Non-Functional Requirements}
+
+\begin{table}[H]
+\centering
+\caption{Non-functional requirements}
+\label{tab:nfr}
+\begin{tabularx}{\textwidth}{L{3.2cm}Y}
+\toprule
+\textbf{Quality Attribute} & \textbf{Requirement} \\
+\midrule
+Performance & Optimization settings must be capped for large selections to preserve interactive response times. \\
+Reliability & Optional services such as RAG and Redis must fail gracefully with fallback behavior. \\
+Security & Protected routes must require tokens; password storage must use hashing; production JWT secrets must be configured. \\
+Usability & Main planning flows must be accessible from a small number of dashboard views with clear next actions. \\
+Maintainability & Frontend pages, contexts, utilities, backend routers, services, and agents must remain separated by responsibility. \\
+Extensibility & Backend-only endpoints should remain documented so they can be surfaced later without redesigning the system. \\
+Portability & Docker Compose and environment variables must support reproducible local deployment. \\
+Traceability & Requirements should map to endpoints, pages, services, or tests. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Use Cases}
+
+\subsection{UC1: Authenticate and Enter Dashboard}
+
+\textbf{Actor:} User.\newline
+\textbf{Precondition:} User is on login or register screen.\newline
+\textbf{Main flow:} User submits credentials, backend validates or creates account, backend returns token and user payload, frontend stores token, dashboard becomes accessible.\newline
+\textbf{Postcondition:} User is authenticated and can access planner views.
+
+\subsection{UC2: Review Planning Readiness in Workbench}
+
+\textbf{Actor:} Planner.\newline
+\textbf{Precondition:} User is authenticated.\newline
+\textbf{Main flow:} User opens Workbench, reviews loaded parcels, selected parcels, risk indicators, generated plan count, latest optimization snapshot, and next actions.\newline
+\textbf{Postcondition:} Planner decides whether to open environmental analysis, zoning layers, generated plans, or settings.
+
+\subsection{UC3: Generate Land-Use Alternatives}
+
+\textbf{Actor:} Planner.\newline
+\textbf{Precondition:} Parcels are loaded and selected.\newline
+\textbf{Main flow:} Planner applies scenario preset or manual mix targets, runs optimization, backend returns candidate plans, frontend stores generated plans and opens Plan Gallery.\newline
+\textbf{Postcondition:} Alternatives are available for comparison, explanation, saving, and export.
+
+\subsection{UC4: Ask Parcel-Aware Zoning Question}
+
+\textbf{Actor:} Planner.\newline
+\textbf{Precondition:} A parcel is selected on the Layers page.\newline
+\textbf{Main flow:} User asks a zoning question, frontend sends question with APN and context, backend retrieves relevant chunks and returns answer, frontend displays answer and citations or fallback.\newline
+\textbf{Postcondition:} Zoning session contains parcel context and conversation history.
+
+\subsection{UC5: Save and Reopen Generated Plan}
+
+\textbf{Actor:} Authenticated planner.\newline
+\textbf{Precondition:} At least one optimization result exists.\newline
+\textbf{Main flow:} User saves the generated map, backend stores input parcels and optimization result, user opens saved plans panel, user reopens the saved map, frontend restores plan state.\newline
+\textbf{Postcondition:} Generated planning work can be reused across sessions.
+
+\subsection{UC6: Export Planner PDF}
+
+\textbf{Actor:} Planner.\newline
+\textbf{Precondition:} A generated plan is selected in Plan Gallery.\newline
+\textbf{Main flow:} User clicks export, frontend captures plan map image, computes report summary, creates PDF, and downloads it.\newline
+\textbf{Postcondition:} Planner has a shareable report for review.
+
+\section{System Sequences}
+
+The most important runtime sequences are shown later as diagrams in Chapter~\ref{chap:design}. The textual summaries are:
+
+\begin{itemize}
+  \item \textbf{Optimization:} selected parcels $\rightarrow$ optimization payload $\rightarrow$ backend NSGA-II $\rightarrow$ plans $\rightarrow$ Plan Gallery.
+  \item \textbf{Saved maps:} generated plan $\rightarrow$ save request $\rightarrow$ PostgreSQL JSONB storage $\rightarrow$ list/open saved map $\rightarrow$ restored frontend state.
+  \item \textbf{Zoning:} selected parcel $\rightarrow$ APN/context $\rightarrow$ RAG retrieval $\rightarrow$ answer/citations.
+  \item \textbf{Copilot:} query $\rightarrow$ SSE stream $\rightarrow$ staged events $\rightarrow$ frontend timeline and message output.
+\end{itemize}
+
+\section{Conclusion}
+
+The requirements show that GeoVision is now more than an environmental map. It is a planning workspace with authentication, map interaction, optimization, explanations, saved outputs, report export, RAG, copilot streaming, and deployment support.
