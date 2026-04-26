@@ -26,6 +26,7 @@ import {
   ReferenceMapLayerVisibility,
   SpatialOverlayLayerKey,
   SpatialOverlayVisibility,
+  CurrentStatePlanningMetrics,
   ViewType,
 } from '../../types';
 import { toast } from 'sonner';
@@ -42,7 +43,17 @@ interface HomePageProps {
   simulationTime: number;
   zones: LandUseZone[];
   selectedRegion: string;
-  onOpenView: (view: ViewType) => void;
+  enabledLayers: string[];
+  zoomLevel: number;
+  onZoneSelect: (zoneId: string) => void;
+  setZoomLevel: (zoom: number) => void;
+  parcels: Parcel[];
+  selectedParcels: string[];
+  onParcelsChange: (parcels: Parcel[]) => void;
+  onParcelSelection: (selectedIds: string[]) => void;
+  activePlanIndex: number;
+  onActivePlanIndexChange: (index: number) => void;
+  onPlansGenerated: (plans: SpatialOptimizationPlan[], objectiveNames: string[], currentState?: CurrentStatePlanningMetrics) => void;
 }
 
 /** Color mode options for map visualization */
@@ -524,7 +535,7 @@ export function HomePage({
         console.table(response.debug_timeline);
       }
 
-      storeOptimizationResult(response);
+      storeOptimizationResult(response, response.current_state);
       if (response.plans.length > 0) {
         setActivePlanIndex(0);
         onOpenView('plans');

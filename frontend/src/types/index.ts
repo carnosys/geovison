@@ -231,11 +231,33 @@ export type ReferenceMapLayerKey =
 
 export type ReferenceMapLayerVisibility = Record<ReferenceMapLayerKey, boolean>;
 
+export interface PlanningMetrics {
+  housing_units: number;
+  estimated_residents: number;
+  green_space_per_resident_m2: number;
+  who_green_target_m2: number;
+  hazard_built_parcels: number;
+  total_parcels: number;
+  estimated_annual_tax_usd: number;
+  area_m2: {
+    residential: number;
+    commercial: number;
+    industrial: number;
+    green: number;
+    total: number;
+  };
+}
+
+export interface CurrentStatePlanningMetrics extends PlanningMetrics {
+  total_hazard_parcels: number;
+}
+
 export interface SpatialOptimizationPlan {
   rank: number;
   crowding_distance: number;
   objectives: number[];
   assignments: SpatialOptimizationAssignment[];
+  planning_metrics?: PlanningMetrics;
 }
 
 export interface SpatialOptimizeRequest {
@@ -255,6 +277,7 @@ export interface SpatialOptimizationResponse {
   parcel_count: number;
   objective_names: string[];
   plans: SpatialOptimizationPlan[];
+  current_state?: CurrentStatePlanningMetrics;
   warnings?: string[];
   debug_timeline?: Array<{
     stage: string;

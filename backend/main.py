@@ -265,6 +265,120 @@ def _parcels_as_dicts(parcels: List[GeoJSONFeature]) -> List[Dict[str, Any]]:
     return [f.model_dump(exclude_none=False) for f in parcels]
 
 
+# ── Planning metrics ──────────────────────────────────────────────────────────
+_AVG_UNIT_SIZE_M2 = 85.0
+_AVG_HOUSEHOLD_SIZE = 2.5
+_WHO_GREEN_M2_PER_PERSON = 9.0
+_TAX_USD_PER_M2: Dict[str, float] = {
+    "residential": 12.0,
+    "commercial": 18.0,
+    "industrial": 9.0,
+    "green": 0.0,
+}
+_HAZARD_FLAGS = ("has_flood", "has_fault", "has_liquefaction", "is_steep", "is_fire_zone")
+
+
+def _build_parcel_lookup(
+    parcel_dicts: List[Dict[str, Any]],
+) -> tuple[Dict[str, Dict], Dict[str, float]]:
+    """Return (props_map, area_map) keyed by parcel_id string."""
+    try:
+        from pyproj import Geod
+        _geod: Any = Geod(ellps="WGS84")
+    except Exception:
+        _geod = None
+
+    props_map: Dict[str, Dict] = {}
+    area_map: Dict[str, float] = {}
+
+    for feat in parcel_dicts:
+        props = feat.get("properties") or {}
+        pid = str(
+            props.get("APN") or props.get("apn") or
+            props.get("parcel_id") or props.get("PARCELID") or
+            feat.get("id") or ""
+        ).strip()
+        if not pid:
+            continue
+        props_map[pid] = props
+
+        area: Optional[float] = None
+        for k in ("area_m2", "AREA_M2", "Shape_Area"):
+            v = props.get(k)
+            if v is not None:
+                try:
+                    area = float(v)
+                    break
+                except (TypeError, ValueError):
+                    pass
+
+        if not area or area <= 0:
+            geom_data = feat.get("geometry")
+            if geom_data and _geod:
+                try:
+                    geom = shapely_shape(geom_data)
+                    area_abs, _ = _geod.geometry_area_perimeter(geom)
+                    area = float(abs(area_abs))
+                except Exception:
+                    area = 500.0
+            else:
+                area = 500.0
+
+        area_map[pid] = area or 500.0
+
+    return props_map, area_map
+
+
+def _compute_planning_metrics(
+    props_map: Dict[str, Dict],
+    area_map: Dict[str, float],
+    assignments: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    area_by_use: Dict[str, float] = {
+        "residential": 0.0, "commercial": 0.0, "industrial": 0.0, "green": 0.0,
+    }
+    hazard_built = 0
+
+    for a in assignments:
+        pid = str(a.get("parcel_id", ""))
+        label = str(a.get("use_label", "")).lower()
+        area = area_map.get(pid, 500.0)
+        props = props_map.get(pid, {})
+
+        if label in area_by_use:
+            area_by_use[label] += area
+
+        if label != "green":
+            if any(int(props.get(f, 0) or 0) for f in _HAZARD_FLAGS):
+                hazard_built += 1
+
+    housing_units = int(area_by_use["residential"] / _AVG_UNIT_SIZE_M2)
+    residents = int(housing_units * _AVG_HOUSEHOLD_SIZE)
+    green_per_resident = (
+        round(area_by_use["green"] / residents, 1) if residents > 0
+        else round(area_by_use["green"], 1)
+    )
+    tax_yield = int(sum(area_by_use.get(u, 0.0) * r for u, r in _TAX_USD_PER_M2.items()))
+    total_area = sum(area_by_use.values())
+
+    return {
+        "housing_units": housing_units,
+        "estimated_residents": residents,
+        "green_space_per_resident_m2": green_per_resident,
+        "who_green_target_m2": _WHO_GREEN_M2_PER_PERSON,
+        "hazard_built_parcels": hazard_built,
+        "total_parcels": len(assignments),
+        "estimated_annual_tax_usd": tax_yield,
+        "area_m2": {
+            "residential": round(area_by_use["residential"]),
+            "commercial": round(area_by_use["commercial"]),
+            "industrial": round(area_by_use["industrial"]),
+            "green": round(area_by_use["green"]),
+            "total": round(total_area),
+        },
+    }
+
+
 class ParcelRequest(BaseModel):
     """
     Request schema for parcel suitability prediction endpoint.
@@ -986,7 +1100,11 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
             objective_functions=tuple(objectives),
         )
 
+        parcel_feature_list = _parcels_as_dicts(body.parcels)
+        parcel_props_map, parcel_area_map = _build_parcel_lookup(parcel_feature_list)
+
         result = optimizer.optimize_geojson_features(
+            features=parcel_feature_list,
             features=features_as_dicts,
             include_adjacency=effective_include_adjacency,
             adjacency_predicate=body.adjacency_predicate,
@@ -1007,11 +1125,20 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
                     numeric_value = 1e9
                 objective_values.append(numeric_value)
 
+            plan_assignments_dicts = [
+                {"parcel_id": a.parcel_id, "use_label": a.use_label}
+                for a in plan.assignments
+            ]
+            planning_metrics = _compute_planning_metrics(
+                parcel_props_map, parcel_area_map, plan_assignments_dicts
+            )
+
             plans_payload.append(
                 {
                     "rank": plan.rank,
                     "crowding_distance": crowding_distance,
                     "objectives": objective_values,
+                    "planning_metrics": planning_metrics,
                     "assignments": [
                         {
                             "parcel_id": assignment.parcel_id,
@@ -1022,6 +1149,28 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
                     ],
                 }
             )
+
+        total_hazard_parcels = sum(
+            1 for props in parcel_props_map.values()
+            if any(int(props.get(f, 0) or 0) for f in _HAZARD_FLAGS)
+        )
+        current_state: Dict[str, Any] = {
+            "housing_units": 0,
+            "estimated_residents": 0,
+            "green_space_per_resident_m2": 0.0,
+            "who_green_target_m2": _WHO_GREEN_M2_PER_PERSON,
+            "hazard_built_parcels": 0,
+            "total_hazard_parcels": total_hazard_parcels,
+            "total_parcels": parcel_count,
+            "estimated_annual_tax_usd": 0,
+            "area_m2": {
+                "residential": 0,
+                "commercial": 0,
+                "industrial": 0,
+                "green": 0,
+                "total": round(sum(parcel_area_map.values())),
+            },
+        }
 
         elapsed_seconds = time.perf_counter() - started_at
         progress_logger(
@@ -1045,6 +1194,7 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
             "parcel_count": parcel_count,
             "objective_names": list(result.objective_names),
             "plans": plans_payload,
+            "current_state": current_state,
             "settings": {
                 "num_output_plans": body.num_output_plans,
                 "population_size": effective_population_size,

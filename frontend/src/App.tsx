@@ -104,6 +104,12 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
 function AppContent() {
   const [activeView, setActiveView] = useState<ViewType>('workbench');
   const [selectedRegion] = useState<string>('Downtown District');
+  const [selectedParcels, setSelectedParcels] = useState<string[]>([]);
+  const [parcels, setParcels] = useState<Parcel[]>([]);
+  const [generatedPlans, setGeneratedPlans] = useState<SpatialOptimizationPlan[]>([]);
+  const [objectiveNames, setObjectiveNames] = useState<string[]>([]);
+  const [currentState, setCurrentState] = useState<import('./types').CurrentStatePlanningMetrics | undefined>(undefined);
+  const [activePlanIndex, setActivePlanIndex] = useState<number>(0);
 
   const initialZones = generateInitialZones();
 
@@ -112,6 +118,34 @@ function AppContent() {
     zones,
     simulationTime,
   } = useSimulation(INITIAL_METRICS, initialZones);
+
+  const {
+    zoomLevel,
+    enabledLayers,
+    setZoomLevel,
+    toggleLayer,
+    selectZone,
+  } = useMapControls(initialZones);
+
+  const handleZoneSelect = (zoneId: string) => {
+    setZones((prev) => selectZone(zoneId, prev));
+  };
+
+  const handlePlansGenerated = (
+    plans: SpatialOptimizationPlan[],
+    nextObjectiveNames: string[]
+  ) => {
+    setGeneratedPlans(plans);
+    setObjectiveNames(nextObjectiveNames);
+    if (plans.length === 0) {
+      setActivePlanIndex(0);
+    } else if (activePlanIndex >= plans.length) {
+      setActivePlanIndex(0);
+    }
+    if (plans.length > 0) {
+      setActiveView('plans');
+    }
+  };
 
   // Render main dashboard content based on active view
   const renderDashboardContent = () => (
@@ -153,6 +187,28 @@ function AppContent() {
           simulationTime={simulationTime}
           zones={zones}
           selectedRegion={selectedRegion}
+          generatedPlans={generatedPlans}
+          objectiveNames={objectiveNames}
+          activePlanIndex={activePlanIndex}
+          onActivePlanIndexChange={setActivePlanIndex}
+        />
+      )}
+
+      {activeView === 'agents' && (
+        <PlaceholderPage
+          icon={Users}
+          title="AI Agents View"
+          description="Configure and monitor AI agents"
+          color="#3BC7F5"
+        />
+      )}
+
+      {activeView === 'constraints' && (
+        <PlaceholderPage
+          icon={Shield}
+          title="Constraints View"
+          description="View and manage planning constraints"
+          color="#FFB86C"
         />
       )}
 
