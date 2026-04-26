@@ -111,6 +111,7 @@ function AppContent() {
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [generatedPlans, setGeneratedPlans] = useState<SpatialOptimizationPlan[]>([]);
   const [objectiveNames, setObjectiveNames] = useState<string[]>([]);
+  const [currentState, setCurrentState] = useState<import('./types').CurrentStatePlanningMetrics | undefined>(undefined);
   const [activePlanIndex, setActivePlanIndex] = useState<number>(0);
 
   const initialZones = generateInitialZones();
@@ -136,10 +137,12 @@ function AppContent() {
 
   const handlePlansGenerated = (
     plans: SpatialOptimizationPlan[],
-    nextObjectiveNames: string[]
+    nextObjectiveNames: string[],
+    nextCurrentState?: import('./types').CurrentStatePlanningMetrics,
   ) => {
     setGeneratedPlans(plans);
     setObjectiveNames(nextObjectiveNames);
+    setCurrentState(nextCurrentState);
     if (plans.length === 0) {
       setActivePlanIndex(0);
     } else if (activePlanIndex >= plans.length) {
@@ -192,6 +195,7 @@ function AppContent() {
           selectedRegion={selectedRegion}
           generatedPlans={generatedPlans}
           objectiveNames={objectiveNames}
+          currentState={currentState}
           activePlanIndex={activePlanIndex}
           onActivePlanIndexChange={setActivePlanIndex}
         />

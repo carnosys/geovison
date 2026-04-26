@@ -26,6 +26,7 @@ import {
   SpatialOptimizationPlan,
   SpatialOverlayLayerKey,
   SpatialOverlayVisibility,
+  CurrentStatePlanningMetrics,
 } from '../../types';
 import { toast } from 'sonner';
 import { apiClient } from '../../utils/api';
@@ -49,7 +50,7 @@ interface HomePageProps {
   onParcelSelection: (selectedIds: string[]) => void;
   activePlanIndex: number;
   onActivePlanIndexChange: (index: number) => void;
-  onPlansGenerated: (plans: SpatialOptimizationPlan[], objectiveNames: string[]) => void;
+  onPlansGenerated: (plans: SpatialOptimizationPlan[], objectiveNames: string[], currentState?: CurrentStatePlanningMetrics) => void;
 }
 
 /** Color mode options for map visualization */
@@ -563,7 +564,7 @@ export function HomePage({
         console.table(response.debug_timeline);
       }
 
-      onPlansGenerated(response.plans, response.objective_names);
+      onPlansGenerated(response.plans, response.objective_names, response.current_state);
       if (response.plans.length > 0) {
         onActivePlanIndexChange(0);
       }

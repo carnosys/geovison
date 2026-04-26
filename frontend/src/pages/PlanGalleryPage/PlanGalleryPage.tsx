@@ -7,7 +7,7 @@
  * @component
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DashboardLayout } from '../../layouts/DashboardLayout/DashboardLayout';
 import { ParcelMap } from '../../components/map/ParcelMap';
 import { DeckGLMap } from '../../components/map/DeckGLMap/DeckGLMap';
@@ -20,6 +20,8 @@ import type {
   SpatialOverlayLayerKey,
   SpatialOverlayVisibility,
   SpatialOptimizationPlan,
+  PlanningMetrics,
+  CurrentStatePlanningMetrics,
 } from '../../types';
 import { getOverlayCandidatePlanId, resolveOverlayPlanId } from '../../utils/overlayPlanResolver';
 import { toast } from 'sonner';
@@ -34,6 +36,7 @@ interface PlanGalleryPageProps {
   selectedRegion: string;
   generatedPlans: SpatialOptimizationPlan[];
   objectiveNames: string[];
+  currentState?: CurrentStatePlanningMetrics;
   activePlanIndex: number;
   onActivePlanIndexChange: (index: number) => void;
 }
@@ -150,6 +153,89 @@ function formatObjectiveValue(value: number): string {
   return value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 }
 
+function fmtTax(usd: number): string {
+  if (usd >= 1_000_000) return `$${(usd / 1_000_000).toFixed(1)}M`;
+  if (usd >= 1_000) return `$${Math.round(usd / 1_000)}K`;
+  return `$${usd}`;
+}
+
+function Delta({ base, value, unit = '', lowerIsBetter = false }: {
+  base: number; value: number; unit?: string; lowerIsBetter?: boolean;
+}) {
+  const diff = value - base;
+  if (diff === 0) return <span style={{ color: '#8899aa', fontSize: 11 }}>—</span>;
+  const positive = lowerIsBetter ? diff < 0 : diff > 0;
+  const arrow = diff > 0 ? '↑' : '↓';
+  const absVal = Math.abs(diff);
+  const formatted = absVal >= 1000 ? `${Math.round(absVal / 1000)}K` : absVal >= 1 ? Math.round(absVal).toString() : absVal.toFixed(1);
+  return (
+    <span style={{ color: positive ? '#4FFFA7' : '#ef4444', fontSize: 11, fontWeight: 600 }}>
+      {arrow} {formatted}{unit}
+    </span>
+  );
+}
+
+function PlanningMetricsCard({ pm, baseline, label }: {
+  pm: PlanningMetrics; baseline?: PlanningMetrics | null; label?: string;
+}) {
+  const whoMet = pm.green_space_per_resident_m2 >= pm.who_green_target_m2;
+  const hazardColor = pm.hazard_built_parcels === 0 ? '#4FFFA7' : pm.hazard_built_parcels <= 1 ? '#FFB86C' : '#ef4444';
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 12px', marginTop: 8 }}>
+      <MetricRow
+        icon="🏠"
+        label="Housing Units"
+        value={pm.housing_units.toLocaleString()}
+        delta={baseline ? <Delta base={baseline.housing_units} value={pm.housing_units} /> : null}
+      />
+      <MetricRow
+        icon="👥"
+        label="Est. Residents"
+        value={pm.estimated_residents.toLocaleString()}
+        delta={baseline ? <Delta base={baseline.estimated_residents} value={pm.estimated_residents} /> : null}
+      />
+      <MetricRow
+        icon="🌿"
+        label="Green/Resident"
+        value={`${pm.green_space_per_resident_m2} m²`}
+        subtext={whoMet ? '✓ WHO target met' : `WHO: ${pm.who_green_target_m2} m²`}
+        valueColor={whoMet ? '#4FFFA7' : '#FFB86C'}
+        delta={baseline ? <Delta base={baseline.green_space_per_resident_m2} value={pm.green_space_per_resident_m2} unit=" m²" /> : null}
+      />
+      <MetricRow
+        icon="💰"
+        label="Est. Tax/Year"
+        value={fmtTax(pm.estimated_annual_tax_usd)}
+        delta={baseline ? <Delta base={baseline.estimated_annual_tax_usd} value={pm.estimated_annual_tax_usd} /> : null}
+      />
+      <MetricRow
+        icon="⚠️"
+        label="Built on Hazard"
+        value={`${pm.hazard_built_parcels} / ${pm.total_parcels} parcels`}
+        valueColor={hazardColor}
+        delta={baseline ? <Delta base={baseline.hazard_built_parcels} value={pm.hazard_built_parcels} lowerIsBetter /> : null}
+      />
+    </div>
+  );
+}
+
+function MetricRow({ icon, label, value, subtext, valueColor, delta }: {
+  icon: string; label: string; value: string; subtext?: string;
+  valueColor?: string; delta?: React.ReactNode;
+}) {
+  return (
+    <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 6, padding: '6px 8px' }}>
+      <div style={{ fontSize: 10, color: '#8899aa', marginBottom: 2 }}>{icon} {label}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: valueColor || '#e8f0fc' }}>{value}</span>
+        {delta}
+      </div>
+      {subtext && <div style={{ fontSize: 10, color: valueColor || '#8899aa', marginTop: 1 }}>{subtext}</div>}
+    </div>
+  );
+}
+
 /** Convert objective name to readable label */
 function toReadableObjectiveLabel(value: string): string {
   return value
@@ -202,6 +288,7 @@ export function PlanGalleryPage({
   selectedRegion,
   generatedPlans,
   objectiveNames,
+  currentState,
   activePlanIndex,
   onActivePlanIndexChange,
 }: PlanGalleryPageProps) {
@@ -472,7 +559,19 @@ export function PlanGalleryPage({
       });
       addDivider();
 
-      addSectionTitle('Performance Indicators');
+      addSectionTitle('Planning Outcomes');
+      const pm = selectedPlan.planning_metrics;
+      if (pm) {
+        addKeyValue('Estimated Housing Units', pm.housing_units.toLocaleString());
+        addKeyValue('Estimated Residents', pm.estimated_residents.toLocaleString());
+        addKeyValue('Green Space per Resident', `${pm.green_space_per_resident_m2} m² (WHO target: ${pm.who_green_target_m2} m²)`);
+        addKeyValue('Est. Annual Tax Revenue', fmtTax(pm.estimated_annual_tax_usd));
+        addKeyValue('Built Parcels on Hazard Land', `${pm.hazard_built_parcels} of ${pm.total_parcels}`);
+        addKeyValue('Total Area', `${Math.round(pm.area_m2.total).toLocaleString()} m²`);
+      }
+      addDivider();
+
+      addSectionTitle('Optimization Indicators');
       addKeyValue('Composite Objective Score', formatObjectiveValue(objectiveTotal));
       selectedPlan.objectives.forEach((value, objectiveIndex) => {
         const rawObjectiveName = objectiveNames[objectiveIndex] || `objective_${objectiveIndex}`;
@@ -669,10 +768,31 @@ export function PlanGalleryPage({
               <p className="empty-plans">No plans available to compare.</p>
             ) : (
               <div className="comparison-list">
+                {/* Current State Baseline */}
+                {currentState && (
+                  <div className="comparison-card" style={{ borderColor: '#4a5568', opacity: 0.85 }}>
+                    <div className="comparison-card__header">
+                      <span className="comparison-card__title" style={{ color: '#8899aa', cursor: 'default' }}>
+                        Current State (Baseline)
+                      </span>
+                    </div>
+                    <p style={{ fontSize: 11, color: '#8899aa', margin: '4px 0 8px' }}>
+                      {currentState.total_hazard_parcels} of {currentState.total_parcels} parcels on hazard land.
+                      All parcels currently vacant / undeveloped.
+                    </p>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 12px' }}>
+                      <MetricRow icon="🏠" label="Housing Units" value="0" />
+                      <MetricRow icon="💰" label="Est. Tax/Year" value="$0" />
+                      <MetricRow icon="🌿" label="Green/Resident" value="0 m²" />
+                      <MetricRow icon="⚠️" label="Built on Hazard" value={`0 / ${currentState.total_parcels} parcels`} valueColor="#4FFFA7" />
+                    </div>
+                  </div>
+                )}
+
                 {generatedPlans.map((plan, index) => {
                   const mix = computeMix(plan);
-                  const objectiveTotal = plan.objectives.reduce((sum, value) => sum + value, 0);
                   const isActive = index === activePlanIndex;
+                  const pm = plan.planning_metrics;
 
                   return (
                     <div
@@ -709,26 +829,13 @@ export function PlanGalleryPage({
                         <span className="mix-breakdown__value">{mix.green.toFixed(1)}%</span>
                       </div>
 
-                      <div
-                        className="objective-score"
-                        title="Combined objective value used for quick reference across all optimization criteria."
-                      >
-                        Composite Objective Score: {objectiveTotal.toFixed(4)}
-                      </div>
-
-                      <div className="objectives-list">
-                        {plan.objectives.map((value, objectiveIndex) => {
-                          const rawObjectiveName =
-                            objectiveNames[objectiveIndex] || `objective_${objectiveIndex}`;
-                          const objectiveMeta = getObjectiveMeta(rawObjectiveName);
-                          return (
-                            <div key={objectiveIndex} className="objective-item">
-                              <span title={objectiveMeta.description}>{objectiveMeta.label}</span>
-                              <span>{value.toFixed(4)}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
+                      {pm ? (
+                        <PlanningMetricsCard pm={pm} baseline={currentState ?? null} />
+                      ) : (
+                        <div className="objective-score" style={{ fontSize: 11, color: '#8899aa' }}>
+                          Planning metrics unavailable
+                        </div>
+                      )}
                     </div>
                   );
                 })}
