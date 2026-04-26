@@ -6,16 +6,15 @@
  * 
  * @component
  */
-
 import { useState } from 'react';
 import { DashboardLayout } from '../../layouts/DashboardLayout/DashboardLayout';
 import { ParcelMap } from '../../components/map/ParcelMap';
 import { DeckGLMap } from '../../components/map/DeckGLMap/DeckGLMap';
 import { Metrics, LandUseZone } from '../../types';
 import { ZoningChatPanel } from '../../components/chat/ZoningChatPanel/ZoningChatPanel';
-import { ParcelInfoSidebar } from '../../components/sidebar/ParcelInfoSidebar/ParcelInfoSidebar';
 import { toast } from 'sonner';
 import { usePlannerSettings } from '../../context/PlannerSettingsContext';
+import { usePlannerWorkspace } from '../../context/PlannerWorkspaceContext';
 import './LayersPage.css';
 
 /** Props for the LayersPage component */
@@ -37,10 +36,32 @@ export function LayersPage({
   selectedRegion,
 }: LayersPageProps) {
   const { settings } = usePlannerSettings();
-  const [selectedParcelApn, setSelectedParcelApn] = useState<string | null>(null);
-  const [selectedParcelProps, setSelectedParcelProps] = useState<any | null>(null);
+  const {
+    primarySelectedParcelId,
+    primarySelectedParcelProps,
+    selectedParcelIds,
+    addToSelection,
+    setPrimarySelectedParcel,
+    registerLoadedParcelFeatures,
+  } = usePlannerWorkspace();
   const [autoQueryTrigger, setAutoQueryTrigger] = useState<number>(0);
   const [use3D, setUse3D] = useState(false);
+
+  const handleParcelSelect = (apn: string, props: any, feature: any) => {
+    setPrimarySelectedParcel(apn, props, feature);
+    addToSelection(apn ? [apn] : [], feature ? new Map([[apn, feature]]) : undefined);
+
+    if (settings.regulatoryGuidance.showParcelTagNotifications) {
+      toast.success(`Parcel ${apn} tagged`, {
+        description: 'Regulatory guidance available in chat',
+        duration: 2000,
+      });
+    }
+
+    if (settings.regulatoryGuidance.autoFetchParcelGuidance) {
+      setAutoQueryTrigger((prev) => prev + 1);
+    }
+  };
 
   return (
     <DashboardLayout
@@ -80,47 +101,21 @@ export function LayersPage({
                     geoJsonUrl="/parcels_env_risk_clipped.geojson"
                     scoresById={new Map()}
                     colorMode="environmental_risk"
-                    selectedParcelIds={selectedParcelApn ? [selectedParcelApn] : []}
-                    onParcelSelect={(apn, props) => {
-                      setSelectedParcelApn(apn);
-                      setSelectedParcelProps(props);
-
-                      if (settings.regulatoryGuidance.showParcelTagNotifications) {
-                        toast.success(`Parcel ${apn} tagged`, {
-                          description: 'Regulatory guidance available in chat',
-                          duration: 2000,
-                        });
-                      }
-
-                      if (settings.regulatoryGuidance.autoFetchParcelGuidance) {
-                        setAutoQueryTrigger((prev) => prev + 1);
-                      }
-                    }}
+                    selectedParcelIds={selectedParcelIds}
+                    onParcelSelect={handleParcelSelect}
+                    onFeaturesLoaded={registerLoadedParcelFeatures}
                   />
                 ) : (
                   <ParcelMap
                     geoJsonUrl="/parcels_env_risk_clipped.geojson"
                     scoresById={new Map()}
                     colorMode="environmental_risk"
-                    selectedParcelIds={selectedParcelApn ? [selectedParcelApn] : []}
+                    selectedParcelIds={selectedParcelIds}
                     onlyWithZoning={true}
                     zoningProperty="ZONING_CODE"
                     zoningExcludeValues={['', 'UNKNOWN', null, undefined]}
-                    onParcelSelect={(apn, props) => {
-                      setSelectedParcelApn(apn);
-                      setSelectedParcelProps(props);
-
-                      if (settings.regulatoryGuidance.showParcelTagNotifications) {
-                        toast.success(`Parcel ${apn} tagged`, {
-                          description: 'Regulatory guidance available in chat',
-                          duration: 2000,
-                        });
-                      }
-
-                      if (settings.regulatoryGuidance.autoFetchParcelGuidance) {
-                        setAutoQueryTrigger((prev) => prev + 1);
-                      }
-                    }}
+                    onParcelSelect={handleParcelSelect}
+                    onFeaturesLoaded={registerLoadedParcelFeatures}
                   />
                 )}
               </div>
@@ -136,8 +131,8 @@ export function LayersPage({
               </div>
               <div className="layers-panel__content">
                 <ZoningChatPanel
-                  selectedApn={selectedParcelApn}
-                  selectedProps={selectedParcelProps}
+                  selectedApn={primarySelectedParcelId}
+                  selectedProps={primarySelectedParcelProps}
                   autoQueryTrigger={autoQueryTrigger}
                 />
               </div>

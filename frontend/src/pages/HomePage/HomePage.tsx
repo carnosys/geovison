@@ -1,9 +1,9 @@
 /**
  * HomePage Component
  * ==================
- * Main dashboard page for parcel selection and spatial planning.
- * Features a three-column layout with planning controls, map visualization,
- * and parcel information panel.
+ * Environmental Agent page for parcel inspection and spatial planning.
+ * Features a three-column layout with planning controls, environmental map
+ * visualization, and parcel information panel.
  * 
  * @component
  */
@@ -13,24 +13,27 @@ import { DashboardLayout } from '../../layouts/DashboardLayout/DashboardLayout';
 import { ParcelMap } from '../../components/map/ParcelMap';
 import { DeckGLMap } from '../../components/map/DeckGLMap/DeckGLMap';
 import { ParcelInfoSidebar } from '../../components/sidebar/ParcelInfoSidebar/ParcelInfoSidebar';
-import { SpatialPlannerSidebar } from '../../components/sidebar/SpatialPlannerSidebar/SpatialPlannerSidebar';
+import {
+  SpatialPlannerSidebar,
+  type ScenarioPreset,
+} from '../../components/sidebar/SpatialPlannerSidebar/SpatialPlannerSidebar';
 import {
   Metrics,
   LandUseZone,
-  Parcel,
-  ParcelSuitabilityScores,
   LandUseAssignment,
   LandUseMixTargets,
   ReferenceMapLayerKey,
   ReferenceMapLayerVisibility,
-  SpatialOptimizationPlan,
   SpatialOverlayLayerKey,
   SpatialOverlayVisibility,
+  ViewType,
 } from '../../types';
 import { toast } from 'sonner';
 import { apiClient } from '../../utils/api';
 import { getOverlayCandidatePlanId, resolveOverlayPlanId } from '../../utils/overlayPlanResolver';
 import { usePlannerSettings } from '../../context/PlannerSettingsContext';
+import { usePlannerWorkspace } from '../../context/PlannerWorkspaceContext';
+import { buildLandUsePlanMap, buildSelectedFeatures, getParcelId } from '../../utils/plannerWorkspace';
 import './HomePage.css';
 
 /** Props for the HomePage component */
@@ -39,17 +42,7 @@ interface HomePageProps {
   simulationTime: number;
   zones: LandUseZone[];
   selectedRegion: string;
-  enabledLayers: string[];
-  zoomLevel: number;
-  onZoneSelect: (zoneId: string) => void;
-  setZoomLevel: (zoom: number) => void;
-  parcels: Parcel[];
-  selectedParcels: string[];
-  onParcelsChange: (parcels: Parcel[]) => void;
-  onParcelSelection: (selectedIds: string[]) => void;
-  activePlanIndex: number;
-  onActivePlanIndexChange: (index: number) => void;
-  onPlansGenerated: (plans: SpatialOptimizationPlan[], objectiveNames: string[]) => void;
+  onOpenView: (view: ViewType) => void;
 }
 
 /** Color mode options for map visualization */
@@ -103,37 +96,46 @@ const DEFAULT_REFERENCE_VISIBILITY: ReferenceMapLayerVisibility = {
 
 /**
  * HomePage component.
- * Main dashboard for parcel selection and spatial planning workflow.
+ * Environmental analysis and planning workspace.
  */
 export function HomePage({
   metrics,
   simulationTime,
   zones,
   selectedRegion,
-  selectedParcels,
-  onParcelsChange,
-  onParcelSelection,
-  activePlanIndex,
-  onActivePlanIndexChange,
-  onPlansGenerated,
+  onOpenView,
 }: HomePageProps) {
-  const { settings } = usePlannerSettings();
+  const { settings, updateSettings } = usePlannerSettings();
+  const {
+    loadedParcelFeatures,
+    loadedFeatureById,
+    totalLoadedParcels,
+    selectedParcelIds,
+    selectedFeatureById,
+    primarySelectedParcelId,
+    primarySelectedParcelProps,
+    generatedPlans,
+    activePlanIndex,
+    latestOptimization,
+    registerLoadedParcelFeatures,
+    addToSelection,
+    toggleSelectedParcel,
+    clearSelection,
+    selectAllLoadedParcels,
+    setPrimarySelectedParcel,
+    clearGeneratedPlans,
+    storeOptimizationResult,
+    setActivePlanIndex,
+  } = usePlannerWorkspace();
 
   // State for suitability scores and color mode
-  const [suitabilityScores] = useState<Map<string, ParcelSuitabilityScores>>(new Map());
   const [colorMode] = useState<ColorMode>('environmental_risk');
+  const suitabilityScores = useMemo(() => new Map(), []);
 
   // Map view mode toggle (2D Leaflet vs 3D DeckGL)
   const [use3DMap, setUse3DMap] = useState<boolean>(true);
 
-  // Land use plan state
-  const [landUsePlan, setLandUsePlan] = useState<Map<string, LandUseAssignment>>(new Map());
   const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
-
-  // Selected parcel state
-  const [selectedParcelApn, setSelectedParcelApn] = useState<string | null>(null);
-  const [selectedParcelProps, setSelectedParcelProps] = useState<any | null>(null);
-  const [totalParcels, setTotalParcels] = useState<number>(0);
 
   // Plan overlay state
   const [overlayVisibility, setOverlayVisibility] =
@@ -152,9 +154,6 @@ export function HomePage({
   const referenceLayerCacheRef = useRef<Map<string, any>>(new Map());
 
   // Map features state
-  const [allMapFeatures, setAllMapFeatures] = useState<any[]>([]);
-  const [selectedFeatureById, setSelectedFeatureById] = useState<Map<string, any>>(new Map());
-
   // Mix targets and output plans
   const [mixTargets, setMixTargets] = useState<LandUseMixTargets>({
     residential: 35,
@@ -191,43 +190,35 @@ export function HomePage({
     };
   };
 
-  /**
-   * Extracts parcel ID from a GeoJSON feature.
-   */
-  const extractFeatureParcelId = (feature: any): string => {
-    const props = feature?.properties || {};
-    const candidates = [
-      props.APN,
-      props.apn,
-      props.parcel_id,
-      props.parcelId,
-      props.PARCELID,
-      props.PARNO,
-      props.id,
-      props.OBJECTID,
-      feature?.id,
-    ];
-    for (const value of candidates) {
-      if (value !== null && value !== undefined) {
-        const id = String(value).trim();
-        if (id) return id;
-      }
-    }
-    return '';
+  const handleApplyScenarioPreset = (preset: ScenarioPreset) => {
+    setMixTargets(preset.mixTargets);
+    updateSettings((prev) => ({
+      ...prev,
+      scenarioGeneration: {
+        ...prev.scenarioGeneration,
+        basePopulationSize: preset.populationSize,
+        baseGenerations: preset.generations,
+        neighborhoodContinuity: preset.includeAdjacency,
+      },
+    }));
+    setPlannerErrorMessage(null);
+    toast.success(`${preset.label} preset applied.`, {
+      duration: 2200,
+    });
   };
 
   /** Count of selectable parcels from loaded features */
   const selectableParcelCount = useMemo(() => {
-    if (allMapFeatures.length === 0) return 0;
+    if (loadedParcelFeatures.length === 0) return 0;
     const uniqueParcelIds = new Set<string>();
-    for (const feature of allMapFeatures) {
-      const parcelId = extractFeatureParcelId(feature);
+    for (const feature of loadedParcelFeatures) {
+      const parcelId = getParcelId(feature);
       if (parcelId) {
         uniqueParcelIds.add(parcelId);
       }
     }
     return uniqueParcelIds.size;
-  }, [allMapFeatures]);
+  }, [loadedParcelFeatures]);
 
   /**
    * Collects all selectable parcels from map features.
@@ -238,8 +229,8 @@ export function HomePage({
   } => {
     const selectedIds: string[] = [];
     const featureById = new Map<string, any>();
-    for (const feature of allMapFeatures) {
-      const parcelId = extractFeatureParcelId(feature);
+    for (const feature of loadedParcelFeatures) {
+      const parcelId = getParcelId(feature);
       if (!parcelId || featureById.has(parcelId)) {
         continue;
       }
@@ -249,22 +240,31 @@ export function HomePage({
     return { selectedIds, featureById };
   };
 
+  const activeGeneratedPlan = useMemo(() => {
+    if (generatedPlans.length === 0) return null;
+    const safeIndex = Math.min(activePlanIndex, generatedPlans.length - 1);
+    return generatedPlans[safeIndex] ?? null;
+  }, [activePlanIndex, generatedPlans]);
+
+  const activePlanAssignments = useMemo(
+    () => buildLandUsePlanMap(activeGeneratedPlan ? [activeGeneratedPlan] : []),
+    [activeGeneratedPlan]
+  );
+
   /** Handles selecting all parcels */
   const handleSelectAllParcels = () => {
-    const { selectedIds, featureById } = collectSelectableParcels();
-    if (selectedIds.length === 0) {
+    if (loadedFeatureById.size === 0) {
       toast.error('Parcel data is not loaded yet. Please wait and try again.');
       return;
     }
 
-    onParcelSelection(selectedIds);
-    setSelectedFeatureById(featureById);
+    const { selectedIds, featureById } = collectSelectableParcels();
+    selectAllLoadedParcels();
 
-    if (!selectedParcelApn || !featureById.has(selectedParcelApn)) {
+    if (selectedIds.length > 0) {
       const firstParcelId = selectedIds[0];
-      const firstFeature = featureById.get(firstParcelId);
-      setSelectedParcelApn(firstParcelId);
-      setSelectedParcelProps(firstFeature?.properties ?? null);
+      const firstFeature = featureById.get(firstParcelId) ?? loadedFeatureById.get(firstParcelId);
+      setPrimarySelectedParcel(firstParcelId, firstFeature?.properties ?? null, firstFeature);
     }
 
     toast.success(`Selected all ${selectedIds.length} parcels.`, {
@@ -274,40 +274,19 @@ export function HomePage({
 
   /** Handles clearing parcel selection */
   const handleClearParcelSelection = () => {
-    if (selectedParcels.length === 0) {
+    if (selectedParcelIds.length === 0) {
       return;
     }
 
-    onParcelSelection([]);
-    setSelectedFeatureById(new Map());
-    setSelectedParcelApn(null);
-    setSelectedParcelProps(null);
+    clearSelection();
     toast.info('Cleared parcel selection.', {
       duration: 2000,
     });
   };
 
-  // Sync selected features with selected parcels
-  useEffect(() => {
-    setSelectedFeatureById((prev) => {
-      if (prev.size === 0) {
-        return prev;
-      }
-
-      const selectedSet = new Set(selectedParcels);
-      const next = new Map<string, any>();
-      for (const [parcelId, feature] of prev.entries()) {
-        if (selectedSet.has(parcelId)) {
-          next.set(parcelId, feature);
-        }
-      }
-
-      if (next.size === prev.size) {
-        return prev;
-      }
-      return next;
-    });
-  }, [selectedParcels]);
+  const handleParcelSelect = (apn: string, feature: any) => {
+    toggleSelectedParcel(apn, feature);
+  };
 
   // Fetch plan overlay layers
   useEffect(() => {
@@ -457,36 +436,18 @@ export function HomePage({
    * Generates optimized land use plans.
    */
   const handleGenerateLandUsePlan = async () => {
-    if (selectedParcels.length === 0) {
+    if (selectedParcelIds.length === 0) {
       const message = 'Select at least one parcel before generating plans.';
       setPlannerErrorMessage(message);
       toast.error(message);
       return;
     }
 
-    const selectedFeaturesFromClicks = selectedParcels
-      .map((parcelId) => selectedFeatureById.get(parcelId))
-      .filter((feature): feature is any => Boolean(feature));
-
-    const selectedParcelSet = new Set(selectedParcels);
-    const selectedFeaturesFromMapData = allMapFeatures.filter((feature) =>
-      selectedParcelSet.has(extractFeatureParcelId(feature))
+    const selectedFeatures = buildSelectedFeatures(
+      selectedParcelIds,
+      selectedFeatureById,
+      loadedFeatureById
     );
-
-    const selectedFeatureMap = new Map<string, any>();
-    for (const feature of selectedFeaturesFromMapData) {
-      const parcelId = extractFeatureParcelId(feature);
-      if (parcelId) {
-        selectedFeatureMap.set(parcelId, feature);
-      }
-    }
-    for (const feature of selectedFeaturesFromClicks) {
-      const parcelId = extractFeatureParcelId(feature);
-      if (parcelId && !selectedFeatureMap.has(parcelId)) {
-        selectedFeatureMap.set(parcelId, feature);
-      }
-    }
-    const selectedFeatures = Array.from(selectedFeatureMap.values());
 
     if (selectedFeatures.length === 0) {
       const message =
@@ -521,7 +482,7 @@ export function HomePage({
 
     setIsGeneratingPlan(true);
     setPlannerErrorMessage(null);
-    onPlansGenerated([], []);
+    clearGeneratedPlans();
     const debugRunId = `spatial-plan-${Date.now()}`;
     console.time(debugRunId);
     console.info('[SpatialPlanner] Starting optimization request', {
@@ -563,27 +524,10 @@ export function HomePage({
         console.table(response.debug_timeline);
       }
 
-      onPlansGenerated(response.plans, response.objective_names);
+      storeOptimizationResult(response);
       if (response.plans.length > 0) {
-        onActivePlanIndexChange(0);
-      }
-
-      // Keep first plan decoded in local map state
-      const firstPlan = response.plans[0];
-      if (firstPlan) {
-        const nextPlan = new Map<string, LandUseAssignment>();
-        for (const assignment of firstPlan.assignments) {
-          const label = String(assignment.use_label).toLowerCase();
-          if (
-            label === 'residential' ||
-            label === 'commercial' ||
-            label === 'industrial' ||
-            label === 'green'
-          ) {
-            nextPlan.set(assignment.parcel_id, label as LandUseAssignment);
-          }
-        }
-        setLandUsePlan(nextPlan);
+        setActivePlanIndex(0);
+        onOpenView('plans');
       }
     } catch (error: any) {
       const message =
@@ -610,13 +554,14 @@ export function HomePage({
         <div className="home-page__layout">
           {/* Left Sidebar - Spatial Planner Controls */}
           <SpatialPlannerSidebar
-            totalParcels={totalParcels}
-            selectedParcels={selectedParcels}
-            canSelectAllParcels={selectableParcelCount > 0 && selectedParcels.length < selectableParcelCount}
+            totalParcels={totalLoadedParcels}
+            selectedParcels={selectedParcelIds}
+            canSelectAllParcels={selectableParcelCount > 0 && selectedParcelIds.length < selectableParcelCount}
             onSelectAllParcels={handleSelectAllParcels}
             onClearSelectedParcels={handleClearParcelSelection}
             mixTargets={mixTargets}
             onMixTargetChange={setMixTargets}
+            onApplyScenarioPreset={handleApplyScenarioPreset}
             numOutputPlans={numOutputPlans}
             onNumOutputPlansChange={setNumOutputPlans}
             maxOutputPlans={settings.growthDemand.maxPlanAlternatives}
@@ -630,10 +575,10 @@ export function HomePage({
             <header className="main-content__header">
               <div className="flex items-center justify-between">
                 <div>
-                  <h1 className="main-content__title">Parcel Selection</h1>
+                  <h1 className="main-content__title">Environmental Agent</h1>
                   <p className="main-content__description">
-                    Click parcels to select or deselect. You can also right-click and drag to select
-                    multiple parcels at once.
+                    Inspect environmental risk conditions, select parcels for analysis, and launch
+                    spatial optimization from the environmental planning workspace.
                   </p>
                 </div>
                 <button
@@ -651,28 +596,12 @@ export function HomePage({
                   geoJsonUrl="/parcels_env_risk_clipped.geojson"
                   scoresById={suitabilityScores}
                   colorMode={colorMode as any}
-                  selectedParcelIds={selectedParcels}
-                  onParcelSelect={(apn, props) => {
-                    const alreadySelected = selectedParcels.includes(apn);
-                    if (alreadySelected) {
-                      onParcelSelection(selectedParcels.filter((id) => id !== apn));
-                      setSelectedFeatureById((prev) => {
-                        const next = new Map(prev);
-                        next.delete(apn);
-                        return next;
-                      });
-                      if (selectedParcelApn === apn) {
-                        setSelectedParcelApn(null);
-                        setSelectedParcelProps(null);
-                      }
-                      return;
-                    }
-                    setSelectedParcelApn(apn);
-                    setSelectedParcelProps(props);
-                    onParcelSelection([...selectedParcels, apn]);
+                  selectedParcelIds={selectedParcelIds}
+                  onParcelSelect={(apn, _props, feature) => {
+                    handleParcelSelect(apn, feature);
                   }}
-                  landUsePlanByParcel={landUsePlan}
-                  onFeaturesLoaded={setAllMapFeatures}
+                  landUsePlanByParcel={activePlanAssignments}
+                  onFeaturesLoaded={registerLoadedParcelFeatures}
                   autoFitToData={true}
                 />
               ) : (
@@ -680,7 +609,7 @@ export function HomePage({
                 geoJsonUrl="/parcels_env_risk_clipped.geojson"
                 scoresById={suitabilityScores}
                 colorMode={colorMode as any}
-                selectedParcelIds={selectedParcels}
+                selectedParcelIds={selectedParcelIds}
                 enableRightDragBulkSelect={true}
                 onBulkParcelSelect={(parcelIds, featureById) => {
                   if (parcelIds.length === 0) {
@@ -690,7 +619,7 @@ export function HomePage({
                     return;
                   }
 
-                  const selectedSet = new Set(selectedParcels);
+                  const selectedSet = new Set(selectedParcelIds);
                   const newIds = parcelIds.filter((id) => !selectedSet.has(id));
                   if (newIds.length === 0) {
                     toast.info('All parcels in the selected area are already selected.', {
@@ -699,64 +628,25 @@ export function HomePage({
                     return;
                   }
 
-                  onParcelSelection([...selectedParcels, ...newIds]);
-                  setSelectedFeatureById((prev) => {
-                    const next = new Map(prev);
-                    for (const [parcelId, feature] of featureById.entries()) {
-                      next.set(parcelId, feature);
-                    }
-                    return next;
-                  });
+                  addToSelection(newIds, featureById);
 
-                  if (!selectedParcelApn) {
+                  if (!primarySelectedParcelId) {
                     const firstId = newIds[0];
                     const firstFeature = featureById.get(firstId);
-                    setSelectedParcelApn(firstId);
-                    setSelectedParcelProps(firstFeature?.properties ?? null);
+                    setPrimarySelectedParcel(firstId, firstFeature?.properties ?? null, firstFeature);
                   }
 
                   toast.success(`Added ${newIds.length} parcels from box selection.`, {
                     duration: 2500,
                   });
                 }}
-                landUsePlanByParcel={landUsePlan}
-                onParcelSelect={(apn, props, feature) => {
-                  const alreadySelected = selectedParcels.includes(apn);
-                  if (alreadySelected) {
-                    onParcelSelection(selectedParcels.filter((id) => id !== apn));
-                    setSelectedFeatureById((prev) => {
-                      if (!prev.has(apn)) {
-                        return prev;
-                      }
-                      const next = new Map(prev);
-                      next.delete(apn);
-                      return next;
-                    });
-                    if (selectedParcelApn === apn) {
-                      setSelectedParcelApn(null);
-                      setSelectedParcelProps(null);
-                    }
-                    return;
-                  }
-
-                  setSelectedParcelApn(apn);
-                  setSelectedParcelProps(props);
-                  onParcelSelection([...selectedParcels, apn]);
-                  if (feature) {
-                    setSelectedFeatureById((prev) => {
-                      if (prev.get(apn) === feature) {
-                        return prev;
-                      }
-                      const next = new Map(prev);
-                      next.set(apn, feature);
-                      return next;
-                    });
-                  }
+                landUsePlanByParcel={activePlanAssignments}
+                onParcelSelect={(apn, _props, feature) => {
+                  handleParcelSelect(apn, feature);
                 }}
                 planOverlayLayers={planOverlayLayers}
                 referenceMapLayers={referenceMapLayers}
-                onFeaturesLoaded={setAllMapFeatures}
-                onTotalParcelsCount={setTotalParcels}
+                onFeaturesLoaded={registerLoadedParcelFeatures}
                 autoFitToData={true}
                 lockViewportToData={true}
               />
@@ -765,7 +655,11 @@ export function HomePage({
           </main>
 
           {/* Right Sidebar - Parcel Info */}
-          <ParcelInfoSidebar apn={selectedParcelApn} properties={selectedParcelProps} />
+          <ParcelInfoSidebar
+            apn={primarySelectedParcelId}
+            properties={primarySelectedParcelProps}
+            showAssignmentExplanation={false}
+          />
         </div>
       </div>
     </DashboardLayout>

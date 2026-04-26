@@ -7,12 +7,19 @@ import {
   ParcelSuitabilityScore,
   SpatialOptimizeRequest,
   SpatialOptimizationResponse,
+  ExplainSpatialAssignmentRequest,
+  SpatialAssignmentExplanation,
+  SavedMapCreatePayload,
+  SavedMapListResponse,
+  SavedMapResponse,
+  SavedMapUpdatePayload,
 } from '../types';
 
 // Use Vite env variable pattern instead of Node's `process.env`.
 // Cast to `any` so we don't depend on Node typings in the frontend.
 const API_BASE_URL =
   (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000';
+const IS_DEV = Boolean((import.meta as any).env?.DEV);
 
 /**
  * API client for backend communication
@@ -34,6 +41,14 @@ class ApiClient {
       }
     };
 
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      const origin = window.location.origin.replace(/\/+$/, '');
+      if (IS_DEV && origin) {
+        pushCandidate(origin);
+        pushCandidate(`${origin}/api`);
+      }
+    }
+
     pushCandidate(this.baseUrl);
     if (this.baseUrl.endsWith('/api')) {
       pushCandidate(this.baseUrl.slice(0, -4));
@@ -43,14 +58,20 @@ class ApiClient {
 
     if (typeof window !== 'undefined' && window.location?.origin) {
       const origin = window.location.origin.replace(/\/+$/, '');
-      pushCandidate(origin);
-      pushCandidate(`${origin}/api`);
+      if (!IS_DEV) {
+        pushCandidate(origin);
+        pushCandidate(`${origin}/api`);
+      }
     }
 
     pushCandidate('http://localhost:8000');
     pushCandidate('http://localhost:8000/api');
     pushCandidate('http://127.0.0.1:8000');
     pushCandidate('http://127.0.0.1:8000/api');
+    pushCandidate('http://localhost:8001');
+    pushCandidate('http://localhost:8001/api');
+    pushCandidate('http://127.0.0.1:8001');
+    pushCandidate('http://127.0.0.1:8001/api');
 
     return candidates;
   }
@@ -114,6 +135,9 @@ class ApiClient {
         }
 
         try {
+          if (!responseText.trim()) {
+            return undefined as T;
+          }
           return JSON.parse(responseText) as T;
         } catch (parseError: any) {
           const shouldRetry = index < baseCandidates.length - 1;
@@ -252,6 +276,54 @@ class ApiClient {
     });
   }
 
+  async explainSpatialAssignment(
+    payload: ExplainSpatialAssignmentRequest
+  ): Promise<SpatialAssignmentExplanation> {
+    return this.request<SpatialAssignmentExplanation>('/spatial/explain-assignment', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async saveGeneratedMap(payload: SavedMapCreatePayload): Promise<SavedMapResponse> {
+    return this.request<SavedMapResponse>('/saved-maps', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listSavedMaps(params?: { limit?: number; offset?: number }): Promise<SavedMapListResponse> {
+    const query = new URLSearchParams();
+    if (typeof params?.limit === 'number') {
+      query.set('limit', String(params.limit));
+    }
+    if (typeof params?.offset === 'number') {
+      query.set('offset', String(params.offset));
+    }
+    const suffix = query.toString().length > 0 ? `?${query.toString()}` : '';
+    return this.request<SavedMapListResponse>(`/saved-maps${suffix}`);
+  }
+
+  async getSavedMap(savedMapId: number): Promise<SavedMapResponse> {
+    return this.request<SavedMapResponse>(`/saved-maps/${savedMapId}`);
+  }
+
+  async updateSavedMap(
+    savedMapId: number,
+    payload: SavedMapUpdatePayload
+  ): Promise<SavedMapResponse> {
+    return this.request<SavedMapResponse>(`/saved-maps/${savedMapId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteSavedMap(savedMapId: number): Promise<void> {
+    await this.request<void>(`/saved-maps/${savedMapId}`, {
+      method: 'DELETE',
+    });
+  }
+
   /**
    * Stream Copilot query as SSE. Returns raw Response for streaming.
    * Caller reads response.body as ReadableStream.
@@ -319,5 +391,3 @@ export const apiClient = new ApiClient(API_BASE_URL);
 export function getSuitabilityScores(geojson: ParcelGeoJSONExport) {
   return apiClient.getSuitabilityScores(geojson);
 }
-
-

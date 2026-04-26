@@ -8,6 +8,12 @@ import type {
   ReferenceMapLayerKey,
   SpatialOverlayLayerKey,
 } from '../../types';
+import {
+  PLAN_COMPARISON_STYLES,
+  shouldEmphasizeComparisonParcel,
+  type ParcelPlanComparison,
+  type PlanComparisonFilter,
+} from '../../utils/planMapComparison';
 import { Loader2 } from 'lucide-react';
 
 interface ParcelMapProps {
@@ -16,6 +22,7 @@ interface ParcelMapProps {
   fallbackGeoJsonUrl?: string;
   scoresById: Map<string, ParcelSuitabilityScores>;
   colorMode:
+    | 'neutral'
     | 'environmental_risk'
     | 'residential'
     | 'commercial'
@@ -23,8 +30,10 @@ interface ParcelMapProps {
     | 'green'
     | 'best'
     | 'dominant'
-    | 'land_use_plan';
+    | 'land_use_plan'
+    | 'plan_comparison';
   onParcelSelect?: (apn: string, properties: FeatureProperties, feature: any) => void;
+  onParcelHover?: (apn: string | null, properties: FeatureProperties | null, feature: any | null) => void;
   onFeaturesLoaded?: (features: any[]) => void;
   /** When true, only render features with a valid zoning property (default key 'ZONING_CODE'). */
   onlyWithZoning?: boolean;
@@ -44,12 +53,24 @@ interface ParcelMapProps {
   onTotalParcelsCount?: (count: number) => void;
   /** Currently selected parcel IDs/APNs for highlight styling. */
   selectedParcelIds?: string[];
-  /** Called when right-drag box selection selects multiple parcels. */
+  /** Fit the viewport to selected parcels when the trigger changes. */
+  fitToSelectedParcelIdsTrigger?: number;
+  /** Called when box selection selects multiple parcels. */
   onBulkParcelSelect?: (parcelIds: string[], featureById: Map<string, any>) => void;
-  /** Enable right-click drag box selection for parcels. */
+  /** Enable box selection gestures (left-click hold drag, or Shift + right-drag). */
   enableRightDragBulkSelect?: boolean;
   /** Optional plan assignments used by `land_use_plan` mode. */
   landUsePlanByParcel?: Map<string, LandUseAssignment>;
+  /** Optional parcel-level comparison results used by `plan_comparison` mode. */
+  planComparisonByParcel?: Map<string, ParcelPlanComparison> | Record<string, ParcelPlanComparison>;
+  /** Optional parcel feature lookup for risk-aware comparison filters. */
+  planComparisonParcelFeatureById?: ReadonlyMap<string, unknown>;
+  /** When true in `plan_comparison` mode, unchanged parcels are dimmed further. */
+  showOnlyChangedComparisonParcels?: boolean;
+  /** Optional review filter used by `plan_comparison` mode. */
+  planComparisonFilter?: PlanComparisonFilter;
+  /** Optional key to force remounting the comparison layer when baseline/comparison changes. */
+  planComparisonLayerKey?: string;
   /** Fit map viewport to loaded GeoJSON bounds after load. */
   autoFitToData?: boolean;
   /** Constrain pan viewport to loaded parcel bounds for a trimmed map experience. */
@@ -400,6 +421,55 @@ function FitToGeoJsonBounds({
   return null;
 }
 
+function FitToSelectedParcelBounds({
+  data,
+  selectedParcelIds,
+  trigger,
+}: {
+  data: any;
+  selectedParcelIds: string[];
+  trigger: number;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (
+      trigger === 0 ||
+      selectedParcelIds.length === 0 ||
+      !data?.features ||
+      !Array.isArray(data.features)
+    ) {
+      return;
+    }
+
+    const selectedIdSet = new Set(selectedParcelIds);
+    const selectedFeatures = data.features.filter((feature: any) =>
+      selectedIdSet.has(getParcelId(feature))
+    );
+
+    if (selectedFeatures.length === 0) {
+      return;
+    }
+
+    const layer = L.geoJSON({
+      type: 'FeatureCollection',
+      features: selectedFeatures,
+    } as any);
+    const bounds = layer.getBounds();
+    if (!bounds.isValid()) {
+      return;
+    }
+
+    map.invalidateSize();
+    map.fitBounds(bounds, {
+      padding: [24, 24],
+      maxZoom: 17,
+    });
+  }, [data, map, selectedParcelIds, trigger]);
+
+  return null;
+}
+
 function RightDragBulkSelect({
   enabled,
   parcelFeatures,
@@ -409,6 +479,8 @@ function RightDragBulkSelect({
   parcelFeatures: any[];
   onBulkSelect?: (parcelIds: string[], featureById: Map<string, any>) => void;
 }) {
+  const LEFT_HOLD_DELAY_MS = 220;
+  const LEFT_HOLD_MOVE_CANCEL_THRESHOLD_PX = 6;
   const map = useMap();
   const dragStateRef = useRef<{
     isDragging: boolean;
@@ -417,6 +489,11 @@ function RightDragBulkSelect({
     rectangle: L.Rectangle | null;
     wasDraggingEnabled: boolean;
     wasBoxZoomEnabled: boolean;
+    suppressContextMenuOnce: boolean;
+    pendingLeftHold: boolean;
+    leftHoldTimerId: number | null;
+    pendingStartLatLng: L.LatLng | null;
+    pendingStartPoint: L.Point | null;
   }>({
     isDragging: false,
     startLatLng: null,
@@ -424,6 +501,11 @@ function RightDragBulkSelect({
     rectangle: null,
     wasDraggingEnabled: true,
     wasBoxZoomEnabled: true,
+    suppressContextMenuOnce: false,
+    pendingLeftHold: false,
+    leftHoldTimerId: null,
+    pendingStartLatLng: null,
+    pendingStartPoint: null,
   });
 
   useEffect(() => {
@@ -433,10 +515,62 @@ function RightDragBulkSelect({
 
     const mapContainer = map.getContainer();
 
-    const eventToLatLng = (event: MouseEvent | PointerEvent): L.LatLng => {
+    const eventToContainerPoint = (event: MouseEvent | PointerEvent): L.Point => {
       const rect = mapContainer.getBoundingClientRect();
-      const point = L.point(event.clientX - rect.left, event.clientY - rect.top);
+      return L.point(event.clientX - rect.left, event.clientY - rect.top);
+    };
+
+    const eventToLatLng = (event: MouseEvent | PointerEvent): L.LatLng => {
+      const point = eventToContainerPoint(event);
       return map.containerPointToLatLng(point);
+    };
+
+    const clearLeftHoldTimer = () => {
+      const state = dragStateRef.current;
+      if (state.leftHoldTimerId !== null) {
+        window.clearTimeout(state.leftHoldTimerId);
+        state.leftHoldTimerId = null;
+      }
+    };
+
+    const cancelPendingLeftHold = () => {
+      const state = dragStateRef.current;
+      clearLeftHoldTimer();
+      state.pendingLeftHold = false;
+      state.pendingStartLatLng = null;
+      state.pendingStartPoint = null;
+    };
+
+    const startBoxDrag = (startLatLng: L.LatLng, suppressContextMenuOnce: boolean) => {
+      const state = dragStateRef.current;
+      if (state.isDragging) {
+        return;
+      }
+
+      state.isDragging = true;
+      state.startLatLng = startLatLng;
+      state.endLatLng = startLatLng;
+      state.wasDraggingEnabled = map.dragging.enabled();
+      state.wasBoxZoomEnabled = map.boxZoom.enabled();
+      state.suppressContextMenuOnce = suppressContextMenuOnce;
+
+      if (state.wasDraggingEnabled) {
+        map.dragging.disable();
+      }
+      if (state.wasBoxZoomEnabled) {
+        map.boxZoom.disable();
+      }
+
+      if (state.rectangle) {
+        map.removeLayer(state.rectangle);
+      }
+      state.rectangle = L.rectangle(L.latLngBounds(startLatLng, startLatLng), {
+        color: '#4FFFA7',
+        weight: 1.5,
+        fillColor: '#4FFFA7',
+        fillOpacity: 0.12,
+        interactive: false,
+      }).addTo(map);
     };
 
     const cleanupDragVisual = () => {
@@ -444,10 +578,15 @@ function RightDragBulkSelect({
       if (state.rectangle) {
         map.removeLayer(state.rectangle);
       }
+      clearLeftHoldTimer();
       state.rectangle = null;
       state.startLatLng = null;
       state.endLatLng = null;
       state.isDragging = false;
+      state.suppressContextMenuOnce = false;
+      state.pendingLeftHold = false;
+      state.pendingStartLatLng = null;
+      state.pendingStartPoint = null;
       if (state.wasDraggingEnabled) {
         map.dragging.enable();
       }
@@ -494,45 +633,61 @@ function RightDragBulkSelect({
       cleanupDragVisual();
     };
 
-    const beginDrag = (event: MouseEvent | PointerEvent) => {
-      if (event.button !== 2) {
+    const beginShiftRightDrag = (event: MouseEvent | PointerEvent) => {
+      if (event.button !== 2 || !event.shiftKey) {
         return;
       }
       if (dragStateRef.current.isDragging) {
         return;
       }
+      cancelPendingLeftHold();
       event.preventDefault();
       event.stopPropagation();
+      startBoxDrag(eventToLatLng(event), true);
+    };
 
+    const beginLeftHoldDrag = (event: MouseEvent | PointerEvent) => {
+      if (event.button !== 0) {
+        return;
+      }
       const state = dragStateRef.current;
-      state.isDragging = true;
-      const startLatLng = eventToLatLng(event);
-      state.startLatLng = startLatLng;
-      state.endLatLng = startLatLng;
-      state.wasDraggingEnabled = map.dragging.enabled();
-      state.wasBoxZoomEnabled = map.boxZoom.enabled();
-
-      if (state.wasDraggingEnabled) {
-        map.dragging.disable();
-      }
-      if (state.wasBoxZoomEnabled) {
-        map.boxZoom.disable();
+      if (state.isDragging || state.pendingLeftHold) {
+        return;
       }
 
-      if (state.rectangle) {
-        map.removeLayer(state.rectangle);
+      state.pendingLeftHold = true;
+      state.pendingStartLatLng = eventToLatLng(event);
+      state.pendingStartPoint = eventToContainerPoint(event);
+      clearLeftHoldTimer();
+      state.leftHoldTimerId = window.setTimeout(() => {
+        const nextState = dragStateRef.current;
+        if (!nextState.pendingLeftHold || !nextState.pendingStartLatLng) {
+          return;
+        }
+        const heldStartLatLng = nextState.pendingStartLatLng;
+        cancelPendingLeftHold();
+        startBoxDrag(heldStartLatLng, false);
+      }, LEFT_HOLD_DELAY_MS);
+    };
+
+    const maybeCancelPendingLeftHoldOnMove = (event: MouseEvent | PointerEvent) => {
+      const state = dragStateRef.current;
+      if (!state.pendingLeftHold || !state.pendingStartPoint) {
+        return;
       }
-      state.rectangle = L.rectangle(L.latLngBounds(startLatLng, startLatLng), {
-        color: '#4FFFA7',
-        weight: 1.5,
-        fillColor: '#4FFFA7',
-        fillOpacity: 0.12,
-        interactive: false,
-      }).addTo(map);
+
+      const movement = eventToContainerPoint(event).distanceTo(state.pendingStartPoint);
+      if (movement > LEFT_HOLD_MOVE_CANCEL_THRESHOLD_PX) {
+        cancelPendingLeftHold();
+      }
     };
 
     const moveDrag = (event: MouseEvent | PointerEvent) => {
       const state = dragStateRef.current;
+      if (state.pendingLeftHold) {
+        maybeCancelPendingLeftHoldOnMove(event);
+        return;
+      }
       if (!state.isDragging || !state.startLatLng || !state.rectangle) {
         return;
       }
@@ -544,6 +699,14 @@ function RightDragBulkSelect({
     };
 
     const endDrag = (event?: MouseEvent | PointerEvent) => {
+      const state = dragStateRef.current;
+      if (state.pendingLeftHold) {
+        cancelPendingLeftHold();
+        return;
+      }
+      if (!state.isDragging) {
+        return;
+      }
       if (event) {
         event.preventDefault();
         event.stopPropagation();
@@ -552,16 +715,23 @@ function RightDragBulkSelect({
     };
 
     const preventContextMenu = (event: Event) => {
+      const state = dragStateRef.current;
+      if (!state.suppressContextMenuOnce) {
+        return;
+      }
+      state.suppressContextMenuOnce = false;
       event.preventDefault();
       event.stopPropagation();
     };
 
     const handleMouseDownCapture = (event: MouseEvent) => {
-      beginDrag(event);
+      beginShiftRightDrag(event);
+      beginLeftHoldDrag(event);
     };
 
     const handlePointerDownCapture = (event: PointerEvent) => {
-      beginDrag(event);
+      beginShiftRightDrag(event);
+      beginLeftHoldDrag(event);
     };
 
     const handleMouseMoveCapture = (event: MouseEvent) => {
@@ -608,12 +778,33 @@ function RightDragBulkSelect({
   return null;
 }
 	
+function SyncMapSize() {
+  const map = useMap();
+
+  useEffect(() => {
+    const resize = () => {
+      map.invalidateSize();
+    };
+
+    const timer = window.setTimeout(resize, 0);
+    window.addEventListener('resize', resize);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', resize);
+    };
+  }, [map]);
+
+  return null;
+}
+
 export function ParcelMap({ 
   geoJsonUrl, 
   fallbackGeoJsonUrl,
   scoresById, 
   colorMode, 
   onParcelSelect, 
+  onParcelHover,
   onFeaturesLoaded,
   onlyWithZoning = false, 
   zoningProperty = 'ZONING_CODE', 
@@ -624,9 +815,15 @@ export function ParcelMap({
   referenceMapLayers,
   onTotalParcelsCount,
   selectedParcelIds = [],
+  fitToSelectedParcelIdsTrigger = 0,
   onBulkParcelSelect,
   enableRightDragBulkSelect = false,
   landUsePlanByParcel,
+  planComparisonByParcel,
+  planComparisonParcelFeatureById,
+  showOnlyChangedComparisonParcels = false,
+  planComparisonFilter = 'all',
+  planComparisonLayerKey,
   autoFitToData = false,
   lockViewportToData = false,
 }: ParcelMapProps) {
@@ -640,6 +837,13 @@ export function ParcelMap({
   const onFeaturesLoadedRef = useRef(onFeaturesLoaded);
   const onTotalParcelsCountRef = useRef(onTotalParcelsCount);
   const selectedIdSet = useMemo(() => new Set(selectedParcelIds), [selectedParcelIds]);
+  const planComparisonLookup = useMemo(() => {
+    if (!planComparisonByParcel) return new Map<string, ParcelPlanComparison>();
+    if (planComparisonByParcel instanceof Map) {
+      return planComparisonByParcel;
+    }
+    return new Map(Object.entries(planComparisonByParcel));
+  }, [planComparisonByParcel]);
 
   useEffect(() => {
     onFeaturesLoadedRef.current = onFeaturesLoaded;
@@ -805,6 +1009,24 @@ export function ParcelMap({
       };
     }
 
+    if (colorMode === 'plan_comparison') {
+      const comparison = planComparisonLookup.get(apn);
+      const status = comparison?.status ?? 'missing';
+      const baseStyle = PLAN_COMPARISON_STYLES[status];
+      const legacyChangedOnly = showOnlyChangedComparisonParcels && status === 'unchanged';
+      const comparisonFeature = planComparisonParcelFeatureById?.get(apn) ?? feature;
+      const emphasized = shouldEmphasizeComparisonParcel(comparison, planComparisonFilter, comparisonFeature);
+      const dimForFilter = !emphasized;
+      const isDimmed = legacyChangedOnly || dimForFilter;
+
+      return {
+        color: isSelected ? '#f8fafc' : isDimmed ? '#475569' : baseStyle.color,
+        weight: isSelected ? 2.5 : isDimmed ? 0.2 : baseStyle.weight,
+        fillColor: baseStyle.fillColor,
+        fillOpacity: isDimmed ? 0.035 : baseStyle.fillOpacity,
+      };
+    }
+
     let score = 0;
     if (colorMode === 'environmental_risk') {
       if (scores?.environmental_risk !== undefined) {
@@ -841,14 +1063,23 @@ export function ParcelMap({
       };
     }
 
-    // Fallback: neutral styling if not using env risk mode yet
+    // Neutral parcel styling for workbench and zoning-focused views.
     return {
-      color: isSelected ? '#3BC7F5' : '#4b5563',
+      color: isSelected ? '#dbeafe' : '#64748b',
       weight: isSelected ? 3 : 1,
-      fillOpacity: isSelected ? 0.7 : 0.3,
-      fillColor: '#1f2937',
+      fillOpacity: isSelected ? 0.48 : 0.22,
+      fillColor: isSelected ? '#3BC7F5' : '#334155',
     };
-  }, [scoresById, colorMode, selectedIdSet, landUsePlanByParcel]);
+  }, [
+    scoresById,
+    colorMode,
+    selectedIdSet,
+    landUsePlanByParcel,
+    planComparisonLookup,
+    planComparisonParcelFeatureById,
+    showOnlyChangedComparisonParcels,
+    planComparisonFilter,
+  ]);
 
   const constrainedBounds = useMemo<L.LatLngBoundsExpression | undefined>(() => {
     if (!lockViewportToData || !processedData?.features || processedData.features.length === 0) {
@@ -873,16 +1104,22 @@ export function ParcelMap({
     if (!apn) return;
     layer.on('mouseover', () => {
       layer.setStyle({ weight: 2, color: '#4FFFA7' });
+      if (onParcelHover) {
+        onParcelHover(apn, props, feature);
+      }
     });
     layer.on('mouseout', () => {
       layer.setStyle(styleFeature(feature));
+      if (onParcelHover) {
+        onParcelHover(null, null, null);
+      }
     });
     layer.on('click', () => {
       if (onParcelSelect) {
         onParcelSelect(apn, props, feature);
       }
     });
-  }, [onParcelSelect, styleFeature]);
+  }, [onParcelHover, onParcelSelect, styleFeature]);
 
   // Rough center on San Diego; adjust zoom as needed
   const center: [number, number] = [32.8, -117.0];
@@ -925,7 +1162,13 @@ export function ParcelMap({
           attribution='&copy; OpenStreetMap contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
+        <SyncMapSize />
         <FitToGeoJsonBounds data={processedData} enabled={autoFitToData} />
+        <FitToSelectedParcelBounds
+          data={processedData}
+          selectedParcelIds={selectedParcelIds}
+          trigger={fitToSelectedParcelIdsTrigger}
+        />
         <RightDragBulkSelect
           enabled={enableRightDragBulkSelect}
           parcelFeatures={processedData?.features || []}
@@ -933,7 +1176,7 @@ export function ParcelMap({
         />
         {processedData && (
           <GeoJSON
-            key={`parcels-${processedData.features?.length || 0}-${selectedParcelIds.join('|')}`}
+            key={`parcels-${processedData.features?.length || 0}-${selectedParcelIds.join('|')}-${colorMode}-${planComparisonLayerKey ?? ''}-${showOnlyChangedComparisonParcels ? 'changed' : 'all'}-${planComparisonFilter}`}
             data={processedData}
             style={styleFeature as any}
             onEachFeature={handleEachFeature}
