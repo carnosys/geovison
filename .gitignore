@@ -76,6 +76,7 @@ frontend/public/parcels_env_risk_clipped.geojson
 __pycache__/
 .pytest_cache/
 .venv/
+.venv_new/
 venv/
 myvenv/
 

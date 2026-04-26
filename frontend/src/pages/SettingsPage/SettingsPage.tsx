@@ -372,10 +372,8 @@ export function SettingsPage({
               </select>
             </div>
 
-            <label className="form-field form-field--inline">
-              <span className="form-field__label form-field__label--inline">
-                Smart Scaling for Large Selections
-              </span>
+            {/* Checkbox fields with left alignment */}
+            <label className="form-field form-field--inline form-field--checkbox">
               <input
                 type="checkbox"
                 checked={settings.scenarioGeneration.smartScalingForLargeSelections}
@@ -384,12 +382,12 @@ export function SettingsPage({
                 }
                 className="form-field__checkbox"
               />
+              <span className="form-field__label form-field__label--inline">
+                Smart Scaling for Large Selections
+              </span>
             </label>
 
-            <label className="form-field form-field--inline">
-              <span className="form-field__label form-field__label--inline">
-                Favor Connected Neighborhoods
-              </span>
+            <label className="form-field form-field--inline form-field--checkbox">
               <input
                 type="checkbox"
                 checked={settings.scenarioGeneration.neighborhoodContinuity}
@@ -398,6 +396,9 @@ export function SettingsPage({
                 }
                 className="form-field__checkbox"
               />
+              <span className="form-field__label form-field__label--inline">
+                Favor Connected Neighborhoods
+              </span>
             </label>
 
             <div className="form-field">
@@ -423,18 +424,17 @@ export function SettingsPage({
             </div>
 
             <div className="form-grid-2">
-              <label className="form-field form-field--inline">
-                <span className="form-field__label form-field__label--inline">Interactive Mode</span>
+              <label className="form-field form-field--inline form-field--checkbox">
                 <input
                   type="checkbox"
                   checked={settings.scenarioGeneration.interactiveRun}
                   onChange={(e) => updateScenarioGeneration({ interactiveRun: e.target.checked })}
                   className="form-field__checkbox"
                 />
+                <span className="form-field__label form-field__label--inline">Interactive Mode</span>
               </label>
 
-              <label className="form-field form-field--inline">
-                <span className="form-field__label form-field__label--inline">Diagnostics Logs</span>
+              <label className="form-field form-field--inline form-field--checkbox">
                 <input
                   type="checkbox"
                   checked={settings.scenarioGeneration.diagnosticsMode}
@@ -443,6 +443,7 @@ export function SettingsPage({
                   }
                   className="form-field__checkbox"
                 />
+                <span className="form-field__label form-field__label--inline">Diagnostics Logs</span>
               </label>
             </div>
           </section>
@@ -456,10 +457,8 @@ export function SettingsPage({
               Controls for parcel-by-parcel zoning guidance in the Layers workspace.
             </p>
 
-            <label className="form-field form-field--inline">
-              <span className="form-field__label form-field__label--inline">
-                Auto-fetch guidance after parcel click
-              </span>
+            {/* Regulatory Guidance checkboxes with left alignment */}
+            <label className="form-field form-field--inline form-field--checkbox">
               <input
                 type="checkbox"
                 checked={settings.regulatoryGuidance.autoFetchParcelGuidance}
@@ -468,12 +467,12 @@ export function SettingsPage({
                 }
                 className="form-field__checkbox form-field__checkbox--cyan"
               />
+              <span className="form-field__label form-field__label--inline">
+                Auto-fetch guidance after parcel click
+              </span>
             </label>
 
-            <label className="form-field form-field--inline">
-              <span className="form-field__label form-field__label--inline">
-                Attach selected parcel details
-              </span>
+            <label className="form-field form-field--inline form-field--checkbox">
               <input
                 type="checkbox"
                 checked={settings.regulatoryGuidance.includeParcelContext}
@@ -482,12 +481,12 @@ export function SettingsPage({
                 }
                 className="form-field__checkbox form-field__checkbox--cyan"
               />
+              <span className="form-field__label form-field__label--inline">
+                Attach selected parcel details
+              </span>
             </label>
 
-            <label className="form-field form-field--inline">
-              <span className="form-field__label form-field__label--inline">
-                Keep conversation history per parcel
-              </span>
+            <label className="form-field form-field--inline form-field--checkbox">
               <input
                 type="checkbox"
                 checked={settings.regulatoryGuidance.keepConversationContext}
@@ -496,6 +495,9 @@ export function SettingsPage({
                 }
                 className="form-field__checkbox form-field__checkbox--cyan"
               />
+              <span className="form-field__label form-field__label--inline">
+                Keep conversation history per parcel
+              </span>
             </label>
 
             <div className="form-field">
@@ -536,10 +538,7 @@ export function SettingsPage({
               />
             </div>
 
-            <label className="form-field form-field--inline">
-              <span className="form-field__label form-field__label--inline">
-                Show parcel tag notifications
-              </span>
+            <label className="form-field form-field--inline form-field--checkbox">
               <input
                 type="checkbox"
                 checked={settings.regulatoryGuidance.showParcelTagNotifications}
@@ -548,6 +547,9 @@ export function SettingsPage({
                 }
                 className="form-field__checkbox form-field__checkbox--cyan"
               />
+              <span className="form-field__label form-field__label--inline">
+                Show parcel tag notifications
+              </span>
             </label>
           </section>
 
@@ -650,10 +652,8 @@ export function SettingsPage({
               </div>
             </div>
 
-            <label className="form-field form-field--inline">
-              <span className="form-field__label form-field__label--inline">
-                Show hazard checklist in parcel details
-              </span>
+            {/* Environmental Review checkbox with left alignment */}
+            <label className="form-field form-field--inline form-field--checkbox">
               <input
                 type="checkbox"
                 checked={settings.environmentalReview.showHazardChecklist}
@@ -662,6 +662,9 @@ export function SettingsPage({
                 }
                 className="form-field__checkbox form-field__checkbox--orange"
               />
+              <span className="form-field__label form-field__label--inline">
+                Show hazard checklist in parcel details
+              </span>
             </label>
           </section>
 

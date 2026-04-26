@@ -55,43 +55,53 @@
   align-items: center;
   justify-content: center;
   transition: all var(--transition-normal);
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   cursor: pointer;
 }
 
 /* Hover state for inactive buttons */
 .sidebar-nav-btn:hover {
-  background-color: var(--color-border-primary);
-  box-shadow: var(--glow-secondary-md);
+  background-color: rgba(255, 255, 255, 0.05);
+  border-color: rgba(59, 199, 245, 0.3);
+  box-shadow: 0 0 15px rgba(59, 199, 245, 0.15);
 }
 
 /* Active state */
 .sidebar-nav-btn--active {
-  background-color: rgba(79, 255, 167, 0.1);
-  box-shadow: var(--glow-accent-lg);
+  background: linear-gradient(135deg, rgba(79, 255, 167, 0.12) 0%, rgba(59, 199, 245, 0.08) 100%);
+  border: 1px solid rgba(79, 255, 167, 0.4);
+  box-shadow: 
+    0 0 20px rgba(79, 255, 167, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 /* Icon within button */
 .sidebar-nav-btn__icon {
   width: 1.5rem; /* 24px */
   height: 1.5rem;
-  transition: color var(--transition-normal);
+  transition: all var(--transition-normal);
+  stroke-width: 1.5;
 }
 
 /* Inactive icon color */
 .sidebar-nav-btn__icon--inactive {
-  color: var(--color-text-primary);
+  color: var(--color-text-secondary);
+  opacity: 0.8;
 }
 
-/* Icon hover effect (via group) */
+/* Icon hover effect */
 .sidebar-nav-btn:hover .sidebar-nav-btn__icon--inactive {
   color: var(--color-accent-secondary);
+  opacity: 1;
+  transform: scale(1.05);
 }
 
-/* Active icon color */
+/* Active icon styling */
 .sidebar-nav-btn__icon--active {
   color: var(--color-accent-primary);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 4px rgba(79, 255, 167, 0.4));
 }
 
 /* Active indicator bar */

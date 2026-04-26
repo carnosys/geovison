@@ -2,16 +2,24 @@
  * Sidebar Navigation Component
  * ============================
  * Vertical navigation sidebar with icon buttons for main views.
- * Allows users to switch between Home, Layers, Plans, and Settings.
+ * Allows users to switch between dashboard workspaces.
  * 
  * @component
  * @example
  * ```tsx
- * <Sidebar activeView="home" onViewChange={handleViewChange} />
+ * <Sidebar activeView="workbench" onViewChange={handleViewChange} />
  * ```
  */
 
-import { Home, Layers, LayoutGrid, Settings, LogOut, BotMessageSquare } from 'lucide-react';
+import {
+  Home,
+  TreePine,
+  Map,
+  Grid3x3,
+  Settings,
+  LogOut,
+  MessageCircleQuestion,
+} from 'lucide-react';
 import { ViewType } from '../../../types';
 import { useAuth } from '../../../context/AuthContext';
 import './Sidebar.css';
@@ -34,12 +42,13 @@ interface SidebarProps {
   onViewChange: (view: ViewType) => void;
 }
 
-/** Navigation items configuration */
+/** Navigation items configuration with meaningful icons */
 const NAV_ITEMS: NavItem[] = [
-  { id: 'home', icon: Home, label: 'Home' },
-  { id: 'layers', icon: Layers, label: 'Layers' },
-  { id: 'plans', icon: LayoutGrid, label: 'Plan Gallery' },
-  { id: 'copilot', icon: BotMessageSquare, label: "Planner's Copilot" },
+  { id: 'workbench', icon: Home, label: 'Home' },
+  { id: 'environmental', icon: TreePine, label: 'Environmental Agent' },
+  { id: 'layers', icon: Map, label: 'Layers' },
+  { id: 'plans', icon: Grid3x3, label: 'Plans' },
+  { id: 'copilot', icon: MessageCircleQuestion, label: 'Copilot' },
   { id: 'settings', icon: Settings, label: 'Settings' },
 ];
 
@@ -64,6 +73,7 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
               className={`sidebar-nav-btn ${isActive ? 'sidebar-nav-btn--active' : ''}`}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
+              title={item.label}
             >
               <Icon
                 className={`sidebar-nav-btn__icon ${

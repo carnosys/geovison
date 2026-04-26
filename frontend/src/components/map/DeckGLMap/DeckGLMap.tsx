@@ -5,6 +5,7 @@ import { TileLayer } from '@deck.gl/geo-layers';
 import type { MapViewState } from '@deck.gl/core';
 import type { LandUseAssignment, ParcelSuitabilityScores } from '../../../types';
 import { Loader2 } from 'lucide-react';
+import './DeckGLMap.css';
 
 interface DeckGLMapProps {
   geoJsonUrl: string;
@@ -464,7 +465,7 @@ export function DeckGLMap({
       />
 
       {/* 3D Controls */}
-      <div className="absolute bottom-4 left-4 z-10 flex flex-col gap-2.5">
+      <div className="deckgl-view-controls">
         <button
           onClick={() => setViewState(prev => ({ 
             ...prev, 
@@ -472,10 +473,10 @@ export function DeckGLMap({
             bearing: 0,
             transitionDuration: 800,
           }))}
-          className="flex items-center gap-2.5 px-4 py-3 bg-[#0B1E39] border-2 border-[#4FFFA7]/60 rounded-lg text-sm font-semibold text-white shadow-[0_4px_14px_rgba(0,0,0,0.4)] hover:bg-[#162a4a] hover:border-[#4FFFA7] hover:text-[#4FFFA7] hover:shadow-[0_0_25px_rgba(79,255,167,0.4)] active:scale-95 transition-all duration-200"
+          className="deckgl-view-btn"
         >
-          <span className="text-lg">🗺️</span>
-          <span className="tracking-wide">2D View</span>
+          <span>🗺️</span>
+          <span>2D View</span>
         </button>
         <button
           onClick={() => setViewState(prev => ({ 
@@ -484,10 +485,10 @@ export function DeckGLMap({
             bearing: 0,
             transitionDuration: 800,
           }))}
-          className="flex items-center gap-2.5 px-4 py-3 bg-[#0B1E39] border-2 border-[#4FFFA7]/60 rounded-lg text-sm font-semibold text-white shadow-[0_4px_14px_rgba(0,0,0,0.4)] hover:bg-[#162a4a] hover:border-[#4FFFA7] hover:text-[#4FFFA7] hover:shadow-[0_0_25px_rgba(79,255,167,0.4)] active:scale-95 transition-all duration-200"
+          className="deckgl-view-btn"
         >
-          <span className="text-lg">🧊</span>
-          <span className="tracking-wide">3D View</span>
+          <span>🧊</span>
+          <span>3D View</span>
         </button>
         <button
           onClick={() => setViewState(prev => ({ 
@@ -496,39 +497,37 @@ export function DeckGLMap({
             bearing: 30,
             transitionDuration: 800,
           }))}
-          className="flex items-center gap-2.5 px-4 py-3 bg-[#0B1E39] border-2 border-[#4FFFA7]/60 rounded-lg text-sm font-semibold text-white shadow-[0_4px_14px_rgba(0,0,0,0.4)] hover:bg-[#162a4a] hover:border-[#4FFFA7] hover:text-[#4FFFA7] hover:shadow-[0_0_25px_rgba(79,255,167,0.4)] active:scale-95 transition-all duration-200"
+          className="deckgl-view-btn"
         >
-          <span className="text-lg">📐</span>
-          <span className="tracking-wide">Isometric</span>
+          <span>📐</span>
+          <span>Isometric</span>
         </button>
       </div>
 
       {/* Height legend */}
-      <div className="absolute bottom-4 right-4 z-10 bg-[#0B1E39] border border-[#4FFFA7]/40 rounded-lg px-4 py-3 text-xs text-[#D8E2F0] shadow-xl">
-        <div className="font-semibold mb-2 text-[#4FFFA7]">Environmental Risk</div>
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#16a34a' }} />
-            <span>Very Low (0-10%)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#22c55e' }} />
-            <span>Low (10-20%)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#ca8a04' }} />
-            <span>Medium (20-30%)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#ea580c' }} />
-            <span>High (30-40%)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-sm shadow-sm" style={{ backgroundColor: '#dc2626' }} />
-            <span>Very High (40%+)</span>
-          </div>
+      <div className="deckgl-legend">
+        <div className="deckgl-legend-title">Environmental Risk</div>
+        <div className="deckgl-legend-item">
+          <div className="deckgl-legend-color" style={{ backgroundColor: '#16a34a' }} />
+          <span>Very Low (0-10%)</span>
         </div>
-        <div className="mt-2 pt-2 border-t border-[#4FFFA7]/20 text-[10px] text-[#94a3b8]">
+        <div className="deckgl-legend-item">
+          <div className="deckgl-legend-color" style={{ backgroundColor: '#22c55e' }} />
+          <span>Low (10-20%)</span>
+        </div>
+        <div className="deckgl-legend-item">
+          <div className="deckgl-legend-color" style={{ backgroundColor: '#ca8a04' }} />
+          <span>Medium (20-30%)</span>
+        </div>
+        <div className="deckgl-legend-item">
+          <div className="deckgl-legend-color" style={{ backgroundColor: '#ea580c' }} />
+          <span>High (30-40%)</span>
+        </div>
+        <div className="deckgl-legend-item">
+          <div className="deckgl-legend-color" style={{ backgroundColor: '#dc2626' }} />
+          <span>Very High (40%+)</span>
+        </div>
+        <div className="mt-2 pt-2 border-t border-[#4FFFA7]/20 text-[10px] text-[#8A9AB0]">
           3D Height represents risk level
         </div>
       </div>

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./utilities.css";
+@import "./design-system.css";
 
 :root {
   /* Legacy color tokens - kept for backward compatibility */

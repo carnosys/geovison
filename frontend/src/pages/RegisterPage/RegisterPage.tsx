@@ -7,7 +7,7 @@
 
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MapPin, Mail, Lock, User, ArrowLeft, Loader2 } from 'lucide-react';
+import { MapPin, Mail, Lock, User, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import './RegisterPage.css';
 
@@ -94,11 +94,6 @@ export function RegisterPage() {
       <div className="login-grid-overlay" />
       <div className="login-glow login-glow-a" />
       <div className="login-glow login-glow-b" />
-
-      <Link to="/welcome" className="login-back">
-        <ArrowLeft className="login-back-icon" />
-        Back
-      </Link>
 
       <main className="login-content">
         <div className="login-card">
