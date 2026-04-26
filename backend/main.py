@@ -1105,7 +1105,6 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
 
         result = optimizer.optimize_geojson_features(
             features=parcel_feature_list,
-            features=features_as_dicts,
             include_adjacency=effective_include_adjacency,
             adjacency_predicate=body.adjacency_predicate,
             progress_callback=progress_logger,

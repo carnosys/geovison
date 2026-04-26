@@ -7,7 +7,7 @@
  * @component
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DashboardLayout } from '../../layouts/DashboardLayout/DashboardLayout';
 import { ParcelMap } from '../../components/map/ParcelMap';
 import { DeckGLMap } from '../../components/map/DeckGLMap/DeckGLMap';
@@ -27,8 +27,8 @@ import type {
   SpatialOverlayVisibility,
   SpatialAssignmentExplanation,
   SpatialOptimizationPlan,
+  SpatialOptimizationResponse,
   PlanningMetrics,
-  CurrentStatePlanningMetrics,
 } from '../../types';
 import { getOverlayCandidatePlanId, resolveOverlayPlanId } from '../../utils/overlayPlanResolver';
 import { getPlanBadges } from '../../utils/planBadges';
@@ -57,11 +57,6 @@ interface PlanGalleryPageProps {
   simulationTime: number;
   zones: LandUseZone[];
   selectedRegion: string;
-  generatedPlans: SpatialOptimizationPlan[];
-  objectiveNames: string[];
-  currentState?: CurrentStatePlanningMetrics;
-  activePlanIndex: number;
-  onActivePlanIndexChange: (index: number) => void;
 }
 
 const EMPTY_SCORES = new Map();
@@ -323,13 +318,21 @@ export function PlanGalleryPage({
   simulationTime,
   zones,
   selectedRegion,
-  generatedPlans,
-  objectiveNames,
-  currentState,
-  activePlanIndex,
-  onActivePlanIndexChange,
 }: PlanGalleryPageProps) {
   const { settings } = usePlannerSettings();
+  const {
+    generatedPlans,
+    objectiveNames,
+    activePlanIndex,
+    setActivePlanIndex,
+    latestOptimization,
+    loadedFeatureById,
+    loadedParcelFeatures,
+    totalLoadedParcels,
+    registerLoadedParcelFeatures,
+    storeOptimizationResult,
+    currentState,
+  } = usePlannerWorkspace();
   const [totalParcels, setTotalParcels] = useState(0);
   
   const selectedPlan =
@@ -1788,6 +1791,8 @@ export function PlanGalleryPage({
                   );
                 })}
               </div>
+            )}
+              </>
             )}
           </aside>
         </div>

@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { SpatialOptimizationPlan, SpatialOptimizationResponse } from '../types';
+import type { CurrentStatePlanningMetrics, SpatialOptimizationPlan, SpatialOptimizationResponse } from '../types';
 import {
   buildFeatureMap,
   buildOptimizationMetadata,
@@ -25,6 +25,7 @@ interface PlannerWorkspaceContextValue {
   objectiveNames: string[];
   activePlanIndex: number;
   latestOptimization: WorkspaceOptimizationMetadata | null;
+  currentState: CurrentStatePlanningMetrics | null;
   registerLoadedParcelFeatures: (features: any[]) => void;
   replaceSelection: (parcelIds: string[], featureById?: Map<string, any>) => void;
   addToSelection: (parcelIds: string[], featureById?: Map<string, any>) => void;
@@ -53,6 +54,7 @@ export function PlannerWorkspaceProvider({ children }: { children: ReactNode }) 
   const [latestOptimization, setLatestOptimization] = useState<WorkspaceOptimizationMetadata | null>(
     null
   );
+  const [currentState, setCurrentState] = useState<CurrentStatePlanningMetrics | null>(null);
 
   const registerLoadedParcelFeatures = useCallback(
     (features: any[]) => {
@@ -243,6 +245,7 @@ export function PlannerWorkspaceProvider({ children }: { children: ReactNode }) 
     setObjectiveNames(Array.isArray(response.objective_names) ? response.objective_names : []);
     setActivePlanIndexState(0);
     setLatestOptimization(buildOptimizationMetadata(response));
+    setCurrentState(response.current_state ?? null);
   }, []);
 
   const setActivePlanIndex = useCallback((index: number) => {
@@ -262,6 +265,7 @@ export function PlannerWorkspaceProvider({ children }: { children: ReactNode }) 
       objectiveNames,
       activePlanIndex,
       latestOptimization,
+      currentState,
       registerLoadedParcelFeatures,
       replaceSelection,
       addToSelection,
@@ -277,6 +281,7 @@ export function PlannerWorkspaceProvider({ children }: { children: ReactNode }) 
       activePlanIndex,
       clearGeneratedPlans,
       clearSelection,
+      currentState,
       generatedPlans,
       latestOptimization,
       loadedFeatureById,
