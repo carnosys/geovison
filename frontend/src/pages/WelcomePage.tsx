@@ -1,4 +1,4 @@
-import { ArrowRight, Compass, Sparkles, ShieldCheck, MapPinned, LogIn, UserPlus } from 'lucide-react';
+import { Compass, Sparkles, ShieldCheck, MapPinned, LogIn, UserPlus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import './WelcomePage.css';
 

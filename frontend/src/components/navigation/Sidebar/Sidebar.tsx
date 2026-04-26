@@ -12,13 +12,13 @@
  */
 
 import {
-  LayoutDashboard,
-  Leaf,
-  Layers,
-  LayoutGrid,
+  Home,
+  TreePine,
+  Map,
+  Grid3x3,
   Settings,
   LogOut,
-  BotMessageSquare,
+  MessageCircleQuestion,
 } from 'lucide-react';
 import { ViewType } from '../../../types';
 import { useAuth } from '../../../context/AuthContext';
@@ -29,7 +29,7 @@ interface NavItem {
   /** View identifier */
   id: ViewType;
   /** Lucide icon component */
-  icon: typeof LayoutDashboard;
+  icon: typeof Home;
   /** Accessibility label */
   label: string;
 }
@@ -42,13 +42,13 @@ interface SidebarProps {
   onViewChange: (view: ViewType) => void;
 }
 
-/** Navigation items configuration */
+/** Navigation items configuration with meaningful icons */
 const NAV_ITEMS: NavItem[] = [
-  { id: 'workbench', icon: LayoutDashboard, label: 'Workbench' },
-  { id: 'environmental', icon: Leaf, label: 'Environmental Agent' },
-  { id: 'layers', icon: Layers, label: 'Layers' },
-  { id: 'plans', icon: LayoutGrid, label: 'Plans' },
-  { id: 'copilot', icon: BotMessageSquare, label: 'Copilot' },
+  { id: 'workbench', icon: Home, label: 'Home' },
+  { id: 'environmental', icon: TreePine, label: 'Environmental Agent' },
+  { id: 'layers', icon: Map, label: 'Layers' },
+  { id: 'plans', icon: Grid3x3, label: 'Plans' },
+  { id: 'copilot', icon: MessageCircleQuestion, label: 'Copilot' },
   { id: 'settings', icon: Settings, label: 'Settings' },
 ];
 

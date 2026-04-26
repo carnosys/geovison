@@ -6,6 +6,7 @@
  */
 
 @import '../../styles/tokens.css';
+@import '../../styles/design-system.css';
 
 /* Page container */
 .login-shell {
@@ -98,6 +99,50 @@
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
   color: var(--color-text-primary);
+}
+
+/* ============================================
+   RESPONSIVE MEDIA QUERIES
+   ============================================ */
+
+/* Mobile (≤ 640px) */
+@media (max-width: 640px) {
+  .login-shell {
+    padding: var(--space-4);
+  }
+  
+  .login-content {
+    max-width: 100%;
+    padding: var(--space-4);
+  }
+  
+  .login-card {
+    padding: var(--space-6);
+  }
+  
+  .login-glow-a,
+  .login-glow-b {
+    display: none;
+  }
+}
+
+/* Tablet (641px - 1024px) */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .login-content {
+    max-width: 400px;
+    padding: var(--space-5);
+  }
+  
+  .login-card {
+    padding: var(--space-7);
+  }
+}
+
+/* Desktop (≥ 1025px) */
+@media (min-width: 1025px) {
+  .login-content {
+    max-width: 420px;
+  }
 }
 
 .login-title {
@@ -260,27 +305,4 @@
 .login-footer-link:hover {
   color: var(--color-accent-secondary);
   text-decoration: underline;
-}
-
-/* Back link */
-.login-back {
-  position: absolute;
-  top: var(--space-6);
-  left: var(--space-6);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  text-decoration: none;
-  transition: color var(--transition-fast);
-}
-
-.login-back:hover {
-  color: var(--color-accent-primary);
-}
-
-.login-back-icon {
-  width: 1.25rem;
-  height: 1.25rem;
 }

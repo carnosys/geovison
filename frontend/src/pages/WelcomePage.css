@@ -1,14 +1,19 @@
+@import '../styles/tokens.css';
+@import '../styles/design-system.css';
+
 .welcome-shell {
   position: relative;
   min-height: 100svh;
   width: 100%;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background:
     radial-gradient(1200px 680px at 12% -8%, rgba(59, 199, 245, 0.22), transparent 55%),
     radial-gradient(900px 540px at 88% 110%, rgba(79, 255, 167, 0.16), transparent 60%),
     linear-gradient(160deg, #06122a 0%, #081a38 50%, #07142d 100%);
   color: #d8e2f0;
   font-family: 'Avenir Next', 'Trebuchet MS', 'Segoe UI Variable', 'Segoe UI', sans-serif;
+  scroll-behavior: smooth;
 }
 
 .welcome-grid-overlay {
@@ -62,12 +67,13 @@
   z-index: 1;
   margin: 0 auto;
   display: grid;
-  min-height: 100svh;
+  min-height: min(100svh, 800px);
+  height: auto;
   width: min(1200px, 100%);
   grid-template-columns: 1.2fr 0.8fr;
   gap: clamp(1rem, 3vw, 2.3rem);
   align-items: center;
-  padding: clamp(1rem, 3vw, 2.5rem);
+  padding: clamp(1.5rem, 4vw, 3rem);
 }
 
 .welcome-hero-card {

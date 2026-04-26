@@ -10,13 +10,57 @@
 /* Main sidebar container */
 .parcel-info-sidebar {
   width: 24rem; /* 384px */
+  min-width: 320px;
+  max-width: 384px;
   background-color: var(--color-bg-secondary);
   border-left: 1px solid var(--color-border-primary);
   overflow-y: auto;
+  flex-shrink: 0;
 }
 
 .parcel-info-sidebar__content {
   padding: var(--space-6);
+}
+
+/* Responsive adjustments */
+@media (max-width: 1024px) {
+  .parcel-info-sidebar {
+    width: 300px;
+    min-width: 280px;
+    max-width: 300px;
+  }
+  
+  .parcel-info-sidebar__content {
+    padding: var(--space-4);
+  }
+}
+
+@media (max-width: 768px) {
+  .parcel-info-sidebar {
+    width: 100%;
+    min-width: auto;
+    max-width: none;
+    border-left: none;
+    border-top: 1px solid var(--color-border-primary);
+    max-height: 40vh;
+    min-height: 150px;
+    overflow-y: auto;
+  }
+  
+  .parcel-info-sidebar__content {
+    padding: var(--space-3);
+  }
+  
+  /* Make empty state more compact on mobile */
+  .empty-state__icon-container {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+  
+  .empty-state__icon {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
 }
 
 /* Empty state container */

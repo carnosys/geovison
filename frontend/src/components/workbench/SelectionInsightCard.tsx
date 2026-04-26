@@ -73,16 +73,17 @@ export function SelectionInsightCard({
             </div>
           </div>
 
+          {/* Pill groups with consistent sizing */}
           <div className="workbench-chip-group">
             <span className="workbench-chip-group__label">Key Constraints</span>
             {keyConstraints.length > 0 ? (
               keyConstraints.map((item) => (
-                <span key={item} className="workbench-chip">
+                <span key={item} className="pill pill--warning">
                   {item}
                 </span>
               ))
             ) : (
-              <span className="workbench-chip workbench-chip--muted">No flagged constraints</span>
+              <span className="pill pill--muted">No flagged constraints</span>
             )}
           </div>
 
@@ -90,12 +91,12 @@ export function SelectionInsightCard({
             <span className="workbench-chip-group__label">Constraint Footprint</span>
             {constraintFootprint.length > 0 ? (
               constraintFootprint.map((item) => (
-                <span key={item} className="workbench-chip">
+                <span key={item} className="pill pill--default">
                   {item}
                 </span>
               ))
             ) : (
-              <span className="workbench-chip workbench-chip--muted">Unavailable</span>
+              <span className="pill pill--muted">Unavailable</span>
             )}
           </div>
 
@@ -103,24 +104,21 @@ export function SelectionInsightCard({
             <span className="workbench-chip-group__label">Protected / Policy Flags</span>
             {protectedFlags.length > 0 ? (
               protectedFlags.map((item) => (
-                <span key={item} className="workbench-chip">
+                <span key={item} className="pill pill--primary">
                   {item}
                 </span>
               ))
             ) : (
-              <span className="workbench-chip workbench-chip--muted">
+              <span className="pill pill--muted">
                 No ecological policy flags in selection
               </span>
             )}
           </div>
 
-          <div
-            className={`workbench-status-row ${
-              readyForOptimization ? 'workbench-status-row--ready' : 'workbench-status-row--blocked'
-            }`}
-          >
+          {/* Status as pill for consistent sizing */}
+          <div className="workbench-status-row">
             <span className="workbench-status-row__label">Optimization Readiness</span>
-            <span className="workbench-status-row__value">
+            <span className={`pill ${readyForOptimization ? 'pill--primary' : 'pill--warning'}`}>
               {readyForOptimization ? 'Ready' : 'Select parcels first'}
             </span>
           </div>

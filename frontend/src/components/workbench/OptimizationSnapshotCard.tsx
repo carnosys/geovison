@@ -55,7 +55,8 @@ export function OptimizationSnapshotCard({
             Summary of the most recent spatial optimization response.
           </p>
         </div>
-        <button type="button" className="workbench-primary-btn" onClick={onOpenPlans}>
+        {/* Updated to use new button design system */}
+        <button type="button" className="btn btn--primary" onClick={onOpenPlans}>
           Open Plans
         </button>
       </header>
@@ -77,16 +78,17 @@ export function OptimizationSnapshotCard({
         </div>
       </div>
 
+      {/* Pill group with consistent sizing */}
       <div className="workbench-chip-group">
         <span className="workbench-chip-group__label">Objectives</span>
         {objectiveNames.length > 0 ? (
           objectiveNames.map((objective) => (
-            <span key={objective} className="workbench-chip">
+            <span key={objective} className="pill pill--primary">
               {objective}
             </span>
           ))
         ) : (
-          <span className="workbench-chip workbench-chip--muted">—</span>
+          <span className="pill pill--muted">—</span>
         )}
       </div>
 
@@ -119,16 +121,17 @@ export function OptimizationSnapshotCard({
         </div>
       )}
 
+      {/* Warning pills with consistent sizing */}
       <div className="workbench-chip-group">
         <span className="workbench-chip-group__label">Warnings</span>
         {latestOptimization.warnings.length > 0 ? (
           latestOptimization.warnings.map((warning) => (
-            <span key={warning} className="workbench-chip workbench-chip--warning">
+            <span key={warning} className="pill pill--warning">
               {warning}
             </span>
           ))
         ) : (
-          <span className="workbench-chip workbench-chip--muted">None</span>
+          <span className="pill pill--muted">None</span>
         )}
       </div>
     </section>

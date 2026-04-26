@@ -195,18 +195,20 @@ export function WorkbenchPage({
                 Launch workflows, inspect planning readiness, and move between parcel selection,
                 zoning guidance, optimization, and plan review from one operational dashboard.
               </p>
+              {/* Pill group example - consistent sizing */}
               <div className="workbench-hero__meta">
-                <span className="workbench-meta-pill">
+                <span className="pill pill--default">
                   Planner: {user?.username ?? settings.userAccount.fullName}
                 </span>
-                <span className="workbench-meta-pill">Source Mode: {WORKSPACE_SOURCE_MODE_LABEL}</span>
+                <span className="pill pill--secondary">Source Mode: {WORKSPACE_SOURCE_MODE_LABEL}</span>
               </div>
             </div>
 
-            <div className="workbench-hero__actions">
+            {/* Button Group Example - Primary action first, secondary actions follow */}
+            <div className="btn-group">
               <button
                 type="button"
-                className="workbench-primary-btn"
+                className="btn btn--primary"
                 onClick={() => onOpenView('environmental')}
               >
                 <Leaf size={16} />
@@ -214,7 +216,7 @@ export function WorkbenchPage({
               </button>
               <button
                 type="button"
-                className="workbench-secondary-btn"
+                className="btn btn--secondary"
                 onClick={() => onOpenView('layers')}
               >
                 <Layers size={16} />
@@ -222,7 +224,7 @@ export function WorkbenchPage({
               </button>
               <button
                 type="button"
-                className="workbench-secondary-btn"
+                className="btn btn--secondary"
                 onClick={() => onOpenView('plans')}
               >
                 <LayoutGrid size={16} />
@@ -230,7 +232,7 @@ export function WorkbenchPage({
               </button>
               <button
                 type="button"
-                className="workbench-secondary-btn"
+                className="btn btn--secondary"
                 onClick={() => onOpenView('environmental')}
               >
                 <Sparkles size={16} />
@@ -273,7 +275,7 @@ export function WorkbenchPage({
                 featureById.get(firstParcelId) ?? null
               );
             }}
-          />
+          /> 
 
           <div className="workbench-side-stack">
             <SelectionInsightCard

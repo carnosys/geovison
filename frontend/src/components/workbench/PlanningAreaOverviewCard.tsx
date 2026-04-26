@@ -36,14 +36,15 @@ export function PlanningAreaOverviewCard({
         </div>
       </header>
 
+      {/* Pill group with consistent 28px height sizing */}
       <div className="workbench-map-meta">
-        <span className="workbench-meta-pill">Dataset: parcels_env_risk_clipped.geojson</span>
-        <span className="workbench-meta-pill">Source: Static GeoJSON</span>
-        <span className="workbench-meta-pill">Loaded Parcels: {totalLoadedParcels || '—'}</span>
-        <span className="workbench-meta-pill">Primary Constraint: {primaryConstraint}</span>
-        <span className="workbench-meta-pill">Constrained Parcels: {constrainedParcels}</span>
-        <span className="workbench-meta-pill">Protected Parcels: {protectedParcels}</span>
-        <span className="workbench-meta-pill">
+        <span className="pill pill--default">Dataset: parcels_env_risk_clipped.geojson</span>
+        <span className="pill pill--secondary">Source: Static GeoJSON</span>
+        <span className="pill pill--primary">Loaded Parcels: {totalLoadedParcels || '—'}</span>
+        <span className="pill pill--default">Primary Constraint: {primaryConstraint}</span>
+        <span className="pill pill--warning">Constrained Parcels: {constrainedParcels}</span>
+        <span className="pill pill--primary">Protected Parcels: {protectedParcels}</span>
+        <span className="pill pill--warning">
           Multi-Constraint Parcels: {multiConstraintParcels}
         </span>
       </div>
