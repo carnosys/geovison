@@ -1,0 +1,198 @@
+\chapter{Implementation}
+
+This chapter describes how the current GeoVision repository implements the design. It is organized around frontend implementation, backend implementation, persistence, caching, report export, and important runtime behavior.
+
+\section{Technology Stack}
+
+\begin{table}[H]
+\centering
+\caption{Technology stack}
+\label{tab:tech-stack}
+\begin{tabularx}{\textwidth}{L{3.2cm}Y}
+\toprule
+\textbf{Layer} & \textbf{Technologies} \\
+\midrule
+Frontend & React, TypeScript, Vite, React Router, Leaflet, deck.gl, jsPDF, Radix UI components, Lucide icons, Sonner toasts. \\
+Backend & FastAPI, Pydantic, Python services, Shapely, GeoPandas, NumPy, pandas, scikit-learn, XGBoost, ChromaDB, sentence-transformers. \\
+Database & PostgreSQL, JSONB, psycopg2, SQLAlchemy models, Alembic migrations. \\
+Cache and jobs & Redis for optional spatial optimization cache and job store behavior. \\
+Deployment & Dockerfiles, Docker Compose, nginx frontend container, Uvicorn backend container. \\
+Testing & pytest with endpoint, unit, configuration, migration, cache, optimizer, RAG, and explainer tests. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Frontend Implementation}
+
+\subsection{Application Routing and Protection}
+
+The frontend entry point wraps the application in \code{BrowserRouter}, \code{AuthProvider}, \code{PlannerSettingsProvider}, and \code{PlannerWorkspaceProvider}. Public routes include \apipath{/welcome}, \apipath{/login}, and \apipath{/register}. The protected route \apipath{/dashboard/*} renders the main layout only when authentication state is valid.
+
+The dashboard uses an \code{activeView} state to switch between Workbench, Environmental Agent, Layers, Plan Gallery, Settings, and Copilot. This choice keeps the planner inside one application shell and avoids unnecessary route complexity during the FYP stage.
+
+\subsection{Workbench Page}
+
+The Workbench is the new command center. It summarizes loaded parcels, selected parcels, selected area, average environmental risk, dominant constraints, generated plan count, latest optimization state, and recommended next actions. It also provides navigation buttons to environmental analysis, layers, plans, and generation actions.
+
+\subsection{Environmental Agent Page}
+
+The Environmental Agent page is the main map and optimization workspace. It supports:
+
+\begin{itemize}
+  \item 2D Leaflet and 3D deck.gl map modes;
+  \item parcel loading from \file{parcels\_env\_risk\_clipped.geojson};
+  \item parcel selection, select all, clear selection, and primary parcel state;
+  \item target mix controls for residential, commercial, industrial, and green land uses;
+  \item scenario presets that update target mix and optimization settings;
+  \item smart scaling for large parcel selections;
+  \item calls to \apipath{/spatial/optimize};
+  \item automatic transition to the Plan Gallery after successful optimization.
+\end{itemize}
+
+\subsection{Layers Page and Zoning Chat}
+
+The Layers page splits the screen between the parcel map and the zoning chat assistant. When a user selects a parcel, the page stores the APN and parcel properties as the primary selected parcel. The ZoningChatPanel sends questions to the backend with the selected APN and context. If automatic parcel guidance is enabled in settings, selection can trigger a zoning guidance request.
+
+\subsection{Plan Gallery}
+
+The Plan Gallery is responsible for reviewing generated alternatives. It supports plan selection, overlays, comparison mode, assignment explanations, saved map actions, and report export. The saved plan panel calls the saved maps API to list, open, update, and delete saved maps.
+
+\subsection{Planner PDF Export}
+
+The PDF export is implemented in the frontend using jsPDF. The generated report includes:
+
+\begin{itemize}
+  \item selected plan map image capture;
+  \item executive summary;
+  \item project and report metadata;
+  \item recommendation badges;
+  \item target mix versus actual mix table;
+  \item objective score summary;
+  \item top conflicts and warnings;
+  \item high-risk built parcels;
+  \item plan comparison table;
+  \item explanation of why the selected plan is recommended;
+  \item assumptions and warnings;
+  \item appendix describing objective meanings.
+\end{itemize}
+
+This makes the export closer to a planner-facing report than a raw screenshot.
+
+\section{Backend Implementation}
+
+\subsection{FastAPI Application}
+
+The backend application is created in \file{backend/main.py}. It defines middleware for CORS, optional API-key guarding, spatial request logging, and validation error handling. It includes routers for authentication, saved maps, and orchestration, while also defining direct endpoints for the main planning services.
+
+\subsection{Authentication}
+
+Authentication is implemented with endpoints for registration, login, logout, and current user lookup. Passwords are hashed in the auth service. JWT access tokens are created on successful registration or login. The \code{get\_current\_user} dependency validates bearer tokens and loads the user.
+
+\subsection{Spatial Optimization Endpoint}
+
+The \apipath{/spatial/optimize} endpoint accepts GeoJSON features and optimizer settings. It performs several important steps:
+
+\begin{enumerate}[label=\arabic*.]
+  \item validate that at least one parcel was submitted;
+  \item log the request and create a request ID;
+  \item cap population size and generations in interactive mode;
+  \item disable adjacency automatically for very large selections;
+  \item normalize target mix;
+  \item build objective functions;
+  \item optionally check Redis cache when debug mode is disabled;
+  \item run the spatial optimizer;
+  \item serialize plans, objective values, assignments, warnings, settings, and debug timeline;
+  \item optionally store the response in Redis.
+\end{enumerate}
+
+\subsection{Assignment Explainer}
+
+The \apipath{/spatial/explain-assignment} endpoint accepts parcel properties, assigned use, target mix, and optional parcel ID. The service returns planner-friendly fields such as risk label, best use, reasons, warnings, and planning impact. This prevents every parcel explanation from sounding identical and makes generated assignments easier to review.
+
+\subsection{Zoning RAG Endpoint}
+
+The \apipath{/rag/zoning/ask} endpoint maintains chat sessions. If an APN and context are provided, the backend stores them in the session. The backend enriches the parcel context with local zoning lookup values when possible, constructs a retrieval query, applies jurisdiction or zone filters, retrieves chunks, generates an answer, and returns citations. If RAG is unavailable, it returns a clear fallback response.
+
+\subsection{Copilot Endpoint}
+
+The \apipath{/copilot/query} endpoint returns a \code{StreamingResponse} with media type \code{text/event-stream}. The copilot orchestrator emits chunks such as agent start, agent complete, text chunk, final response, and error. The frontend reads the stream and updates the copilot interface incrementally.
+
+\subsection{Risk Counterfactual Endpoint}
+
+The \apipath{/risk/counterfactual} endpoint accepts a parcel ID, parcel properties, and a dictionary of changes. It computes the original risk score, counterfactual score, delta, and applied changes. This supports what-if inspection of hazard flags.
+
+\section{Persistence Implementation}
+
+\subsection{PostgreSQL Configuration}
+
+The backend settings module builds \code{DATABASE\_URL} from explicit environment variables or from PostgreSQL host, port, database, user, and password fields. In production mode, the JWT secret must be configured explicitly.
+
+\subsection{Alembic Migrations}
+
+The repository contains migrations for:
+
+\begin{itemize}
+  \item \code{0001\_create\_users\_table};
+  \item \code{0002\_create\_saved\_maps\_table}.
+\end{itemize}
+
+The Docker Compose configuration includes a migration service that runs \code{alembic upgrade head} before the backend starts.
+
+\subsection{Saved Maps}
+
+The \code{saved\_maps} table stores input parcels and optimization results as JSONB. The saved maps router exposes create, list, get, patch, and delete endpoints. All operations require the current authenticated user, and queries are scoped by \code{user\_id}.
+
+\section{Redis and Caching Implementation}
+
+Redis is configured through \code{REDIS\_URL} or host/port/database settings. The spatial optimization endpoint can build stable cache keys from features, target mix, output plan count, population size, generations, adjacency behavior, and other effective settings. Cache is used only when Redis is available, cache TTL is positive, and debug mode is disabled.
+
+Redis is also useful for job-store behavior in orchestration. If Redis is unavailable, the system can continue with in-memory or fallback behavior depending on the service path.
+
+\section{API Endpoint Inventory}
+
+\begin{longtable}{L{4.1cm}L{3.0cm}L{6.2cm}}
+\caption{Main backend endpoint inventory}\label{tab:endpoints}\\
+\toprule
+\textbf{Endpoint} & \textbf{Method} & \textbf{Purpose} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Endpoint} & \textbf{Method} & \textbf{Purpose} \\
+\midrule
+\endhead
+\apipath{/health} and \apipath{/api/health} & GET & Health check. \\
+\apipath{/auth/register} & POST & Register user and return token. \\
+\apipath{/auth/login} & POST & Authenticate user and return token. \\
+\apipath{/auth/logout} & POST & Client-side logout endpoint. \\
+\apipath{/auth/me} & GET & Return current authenticated user. \\
+\apipath{/predict\_suitability} & POST & Predict or attach parcel suitability scores. \\
+\apipath{/rag/zoning/ask} & POST & Ask zoning question with session and parcel context. \\
+\apipath{/spatial/generate} & POST & Generate subdivision, buffer, Voronoi, or grid geometries. \\
+\apipath{/spatial/optimize} & POST & Generate NSGA-II land-use alternatives. \\
+\apipath{/spatial/explain-assignment} & POST & Explain a parcel assignment in a generated plan. \\
+\apipath{/copilot/query} & POST & Stream copilot response through SSE. \\
+\apipath{/risk/counterfactual} & POST & Compute what-if risk score changes. \\
+\apipath{/saved-maps} & POST & Save generated map for authenticated user. \\
+\apipath{/saved-maps} & GET & List saved map metadata for authenticated user. \\
+\apipath{/saved-maps/\{id\}} & GET & Open full saved map payload. \\
+\apipath{/saved-maps/\{id\}} & PATCH & Update saved map metadata. \\
+\apipath{/saved-maps/\{id\}} & DELETE & Delete saved map. \\
+\apipath{/orchestrator/plan} & POST & Create asynchronous orchestration job. \\
+\apipath{/orchestrator/status/\{job\_id\}} & GET & Get orchestration job status. \\
+\apipath{/orchestrator/result/\{job\_id\}} & GET & Get completed orchestration result. \\
+\bottomrule
+\end{longtable}
+
+\section{Important Implementation Decisions}
+
+\begin{itemize}
+  \item \textbf{Direct API flows are the main UI path.} The asynchronous orchestrator exists, but direct endpoints provide the primary live experience.
+  \item \textbf{Static GeoJSON is used for frontend map assets.} This makes demonstration reliable while still allowing backend analysis over selected features.
+  \item \textbf{Saved maps store full optimization artifacts.} This avoids rerunning optimization just to reopen a previous plan.
+  \item \textbf{Interactive optimization caps protect usability.} The backend and frontend both reduce heavy settings for large selections.
+  \item \textbf{RAG and Redis are optional operational dependencies.} The system tries to degrade gracefully when they are unavailable.
+\end{itemize}
+
+\section{Conclusion}
+
+The implementation shows a coherent full-stack product. The current repository includes authentication, Workbench UI, maps, spatial optimization, RAG, copilot streaming, assignment explanations, saved maps, counterfactual risk, planner PDF export, PostgreSQL, Redis, Alembic, Docker Compose, and tests.

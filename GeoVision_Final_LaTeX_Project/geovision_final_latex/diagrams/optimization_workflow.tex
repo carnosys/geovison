@@ -1,0 +1,32 @@
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.75cm and 1.0cm,
+  flowstep/.style={rectangle, rounded corners=3pt, draw=GeoBlue, fill=GeoBlue!8, thick, align=center, text width=3.25cm, minimum height=0.9cm},
+  decision/.style={diamond, aspect=2.1, draw=GeoGold!80!black, fill=GeoGold!12, thick, align=center, text width=2.6cm},
+  arrow/.style={-Latex, thick, draw=GeoGray}
+]
+\node[flowstep] (select) {User selects parcels};
+\node[flowstep, right=of select] (settings) {Apply scenario preset or target mix};
+\node[flowstep, right=of settings] (payload) {Build optimization payload};
+\node[flowstep, right=of payload] (caps) {Backend validates and applies interactive caps};
+\node[decision, below=of caps] (cache) {Redis cache hit?};
+\node[flowstep, left=of cache] (returncache) {Return cached response};
+\node[flowstep, right=of cache] (nsga) {Run NSGA-II optimizer};
+\node[flowstep, right=of nsga] (plans) {Return plans, objectives, warnings};
+\node[flowstep, below=of plans] (gallery) {Store in workspace and open Plan Gallery};
+
+\draw[arrow] (select) -- (settings);
+\draw[arrow] (settings) -- (payload);
+\draw[arrow] (payload) -- (caps);
+\draw[arrow] (caps) -- (cache);
+\draw[arrow] (cache) -- node[above, font=\scriptsize]{yes} (returncache);
+\draw[arrow] (cache) -- node[above, font=\scriptsize]{no} (nsga);
+\draw[arrow] (nsga) -- (plans);
+\draw[arrow] (returncache) |- (gallery);
+\draw[arrow] (plans) -- (gallery);
+\end{tikzpicture}}
+\caption{Spatial optimization workflow}
+\label{fig:optimization-workflow}
+\end{figure}

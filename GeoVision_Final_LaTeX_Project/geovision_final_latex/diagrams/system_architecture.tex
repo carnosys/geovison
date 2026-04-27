@@ -1,0 +1,48 @@
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=1.0cm and 1.4cm,
+  box/.style={rectangle, rounded corners=3pt, draw=GeoBlue, fill=GeoBlue!8, very thick, align=center, text width=3.4cm, minimum height=1.1cm},
+  svc/.style={rectangle, rounded corners=3pt, draw=GeoGreen!80!black, fill=GeoGreen!10, very thick, align=center, text width=3.2cm, minimum height=1.0cm},
+  data/.style={cylinder, shape border rotate=90, aspect=0.28, draw=GeoCyan!80!black, fill=GeoCyan!10, very thick, align=center, text width=2.8cm, minimum height=1.1cm},
+  arrow/.style={-Latex, thick, draw=GeoGray}
+]
+
+\node[box] (user) {Planner / GIS User};
+\node[box, right=of user] (frontend) {React + TypeScript Frontend\\Protected Dashboard};
+\node[box, right=of frontend] (api) {FastAPI Backend\\REST + SSE};
+
+\node[svc, below=of api, xshift=-4.5cm] (auth) {Auth Service\\JWT + Password Hashing};
+\node[svc, right=of auth] (spatial) {Spatial Optimizer\\NSGA-II};
+\node[svc, right=of spatial] (rag) {Zoning RAG\\Retriever + Session Memory};
+\node[svc, right=of rag] (copilot) {Copilot Orchestrator\\Streaming Events};
+
+\node[svc, below=of spatial, xshift=-2.3cm] (explain) {Risk and Assignment\\Explainers};
+\node[svc, right=of explain] (suitability) {Environmental Suitability\\Scores + Fallbacks};
+\node[svc, right=of suitability] (saved) {Saved Map Service\\User Scoped CRUD};
+
+\node[data, below=of auth] (pg) {PostgreSQL\\Users + Saved Maps};
+\node[data, below=of rag] (chroma) {Chroma / Documents\\Zoning Chunks};
+\node[data, below=of copilot] (redis) {Redis\\Cache + Job State};
+\node[data, below=of frontend] (geojson) {Static GeoJSON\\Parcel Assets};
+
+\draw[arrow] (user) -- (frontend);
+\draw[arrow] (frontend) -- node[above, font=\scriptsize]{HTTP + SSE} (api);
+\draw[arrow] (frontend) -- (geojson);
+\draw[arrow] (api) -- (auth);
+\draw[arrow] (api) -- (spatial);
+\draw[arrow] (api) -- (rag);
+\draw[arrow] (api) -- (copilot);
+\draw[arrow] (api) -- (explain);
+\draw[arrow] (api) -- (suitability);
+\draw[arrow] (api) -- (saved);
+\draw[arrow] (auth) -- (pg);
+\draw[arrow] (saved) -- (pg);
+\draw[arrow] (rag) -- (chroma);
+\draw[arrow] (spatial) -- (redis);
+\draw[arrow] (copilot) -- (redis);
+\end{tikzpicture}}
+\caption{GeoVision high-level system architecture}
+\label{fig:system-architecture}
+\end{figure}

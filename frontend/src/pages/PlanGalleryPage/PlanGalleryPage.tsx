@@ -145,6 +145,10 @@ const OBJECTIVE_TERM_META: Record<string, { label: string; description: string }
     label: 'Mix Balance Deviation',
     description: 'Difference between actual land-use mix and target mix. Lower is better.',
   },
+  spatial_compatibility_penalty: {
+    label: 'Spatial Compatibility',
+    description: 'Penalty for nearby land-use conflicts and weak spatial clustering. Lower is better.',
+  },
 };
 
 /** Format timestamp for display */
@@ -227,6 +231,45 @@ function PlanningMetricsCard({ pm, baseline, label }: {
         valueColor={hazardColor}
         delta={baseline ? <Delta base={baseline.hazard_built_parcels} value={pm.hazard_built_parcels} lowerIsBetter /> : null}
       />
+    </div>
+  );
+}
+
+function SpatialCompatibilityCard({ plan }: { plan: SpatialOptimizationPlan }) {
+  const summary = plan.spatial_compatibility_summary;
+  if (!summary) {
+    return null;
+  }
+
+  const warnings = plan.spatial_compatibility_warnings ?? [];
+  return (
+    <div className="spatial-compatibility-card">
+      <div className="spatial-compatibility-card__header">
+        <span>Spatial Compatibility</span>
+        <strong>{formatPercentScore(plan.spatial_compatibility_score)}</strong>
+      </div>
+      <div className="spatial-compatibility-card__grid">
+        <span>Pairs</span>
+        <strong>{summary.neighbor_pairs_evaluated}</strong>
+        <span>Compatible</span>
+        <strong>{summary.compatible_pairs}</strong>
+        <span>Conflicts</span>
+        <strong>{summary.conflict_pairs}</strong>
+        <span>Green buffers</span>
+        <strong>{summary.green_buffer_pairs}</strong>
+      </div>
+      {summary.industrial_residential_conflicts > 0 && (
+        <div className="spatial-compatibility-card__flag">
+          Industrial-residential conflicts: {summary.industrial_residential_conflicts}
+        </div>
+      )}
+      {warnings.length > 0 && (
+        <ul className="spatial-compatibility-card__notes">
+          {warnings.slice(0, 2).map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -745,12 +788,35 @@ export function PlanGalleryPage({
       const parcelProperties =
         properties ?? feature?.properties ?? loadedFeature?.properties ?? {};
 
+      const includeSpatialContext = Boolean(
+        latestOptimization?.settings?.use_spatial_compatibility && selectedPlan
+      );
+      const planAssignmentsForExplanation =
+        selectedPlan?.assignments.map((assignment) => ({
+          parcel_id: assignment.parcel_id,
+          use_label: assignment.use_label,
+        })) ?? [];
+      const planParcelsForExplanation = includeSpatialContext
+        ? planAssignmentsForExplanation
+            .map((assignment) => loadedFeatureById.get(assignment.parcel_id))
+            .filter(Boolean)
+        : [];
+
       void apiClient
         .explainSpatialAssignment({
           parcel_id: apn,
           parcel_properties: parcelProperties,
           assigned_use: assignedUse,
           target_mix: latestOptimization?.settings?.target_mix ?? {},
+          ...(includeSpatialContext
+            ? {
+                use_spatial_compatibility: true,
+                spatial_neighbor_radius_m:
+                  latestOptimization?.settings?.spatial_neighbor_radius_m ?? 250,
+                plan_assignments: planAssignmentsForExplanation,
+                plan_parcels: planParcelsForExplanation,
+              }
+            : {}),
         })
         .then((result) => {
           if (assignmentRequestIdRef.current !== nextRequestId) return;
@@ -771,7 +837,14 @@ export function PlanGalleryPage({
           setIsLoadingAssignmentExplanation(false);
         });
     },
-    [latestOptimization?.settings?.target_mix, loadedFeatureById, selectedPlanAssignments]
+    [
+      latestOptimization?.settings?.spatial_neighbor_radius_m,
+      latestOptimization?.settings?.target_mix,
+      latestOptimization?.settings?.use_spatial_compatibility,
+      loadedFeatureById,
+      selectedPlan,
+      selectedPlanAssignments,
+    ]
   );
 
   // Load plan overlay layers
@@ -871,7 +944,7 @@ export function PlanGalleryPage({
       toast.error('Select a plan before generating a report.');
       return;
     }
-
+   
     setIsGeneratingReport(true);
     try {
       const { jsPDF } = await import('jspdf');
@@ -1132,7 +1205,14 @@ export function PlanGalleryPage({
       }
       addDivider();
 
+      
+
       addSectionTitle('Optimization Indicators');
+      const objectiveTotal = selectedObjectives.reduce((sum, value) => {
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) ? sum + numericValue : sum;
+}, 0);
+
       addKeyValue('Composite Objective Score', formatObjectiveValue(objectiveTotal));
       selectedPlan.objectives.forEach((value, objectiveIndex) => {
         const rawObjectiveName = objectiveNames[objectiveIndex] || `objective_${objectiveIndex}`;
@@ -1657,7 +1737,7 @@ export function PlanGalleryPage({
                       <strong>{assignmentExplanation.risk_level}</strong>
                     </div>
                     <div>
-                      <span>Assigned score</span>
+                      <span>Assigned Suitability</span>
                       <strong>
                         {formatPercentScore(assignmentExplanation.scores.assigned_use_score)}
                       </strong>
@@ -1669,6 +1749,37 @@ export function PlanGalleryPage({
                       </strong>
                     </div>
                   </div>
+
+                  {assignmentExplanation.spatial_context && (
+                    <div className="plan-assignment-explanation__details">
+                      <div className="plan-assignment-explanation__details-title">
+                        Spatial Context
+                      </div>
+                      <ul>
+                        <li>
+                          Nearby pairs checked:{' '}
+                          {assignmentExplanation.spatial_context.neighbor_pairs_evaluated}
+                        </li>
+                        <li>
+                          Compatible pairs:{' '}
+                          {assignmentExplanation.spatial_context.compatible_pairs}
+                        </li>
+                        <li>
+                          Conflict pairs: {assignmentExplanation.spatial_context.conflict_pairs}
+                        </li>
+                        {assignmentExplanation.spatial_context.industrial_residential_conflicts > 0 && (
+                          <li>
+                            Industrial-residential conflicts:{' '}
+                            {
+                              assignmentExplanation.spatial_context
+                                .industrial_residential_conflicts
+                            }
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+                  )}
+
                   {assignmentExplanation.reasons.length > 0 && (
                     <div className="plan-assignment-explanation__details">
                       <div className="plan-assignment-explanation__details-title">Reasons</div>
@@ -1781,7 +1892,10 @@ export function PlanGalleryPage({
                         </div>
 
                       {pm ? (
-                        <PlanningMetricsCard pm={pm} baseline={currentState ?? null} />
+                        <>
+                          <PlanningMetricsCard pm={pm} baseline={currentState ?? null} />
+                          <SpatialCompatibilityCard plan={plan} />
+                        </>
                       ) : (
                         <div className="objective-score" style={{ fontSize: 11, color: '#8899aa' }}>
                           Planning metrics unavailable

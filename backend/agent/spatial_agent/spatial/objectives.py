@@ -159,10 +159,51 @@ def make_land_use_balance_penalty(target_mix: Mapping[str, float]) -> ObjectiveF
     return land_use_balance_penalty
 
 
+
+def mean_suitability_loss(
+    chromosome: Chromosome,
+    context: OptimizationContext,
+) -> float:
+    """
+    Minimize mismatch between assigned land use and parcel-level suitability.
+
+    0.0 = every parcel is assigned to a perfectly suitable use.
+    1.0 = every parcel is assigned to a completely unsuitable use.
+    """
+    if not context.parcels:
+        return 0.0
+
+    total_area = sum(max(parcel.area_m2, 0.0) for parcel in context.parcels)
+
+    if total_area <= 0.0:
+        losses = []
+        for gene, parcel in zip(chromosome, context.parcels):
+            if 0 <= gene < len(context.land_use_labels):
+                use_label = context.land_use_labels[gene]
+                suitability = float(parcel.suitability.get(use_label, 0.0))
+                losses.append(1.0 - min(max(suitability, 0.0), 1.0))
+
+        return sum(losses) / len(losses) if losses else 0.0
+
+    weighted_loss = 0.0
+
+    for gene, parcel in zip(chromosome, context.parcels):
+        if not (0 <= gene < len(context.land_use_labels)):
+            continue
+
+        use_label = context.land_use_labels[gene]
+        suitability = float(parcel.suitability.get(use_label, 0.0))
+        suitability = min(max(suitability, 0.0), 1.0)
+
+        weighted_loss += (1.0 - suitability) * max(parcel.area_m2, 0.0)
+
+    return weighted_loss / total_area
+
 def default_objectives() -> tuple[ObjectiveFunction, ...]:
-    """Default objective set: violation, green deviation, risk exposure, fragmentation."""
+    """Default objective set for land-use optimization."""
     return (
         zoning_violation_penalty,
+        mean_suitability_loss,
         make_green_area_deviation(_DEFAULT_GREEN_TARGET),
         environmental_risk_exposure,
         fragmentation_penalty,

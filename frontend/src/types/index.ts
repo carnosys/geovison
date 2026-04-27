@@ -67,6 +67,26 @@ export interface SpatialAssignmentExplanationScores {
   allowed_uses: string[];
 }
 
+export interface SpatialAssignmentSpatialContext {
+  enabled?: boolean;
+  radius_m?: number | null;
+  assigned_use?: LandUseAssignment | 'unknown';
+  neighbor_pairs_evaluated: number;
+  compatible_pairs: number;
+  conflict_pairs: number;
+  green_buffer_pairs: number;
+  industrial_residential_conflicts: number;
+  nearby_use_counts: Record<string, number>;
+  closest_neighbors?: Array<{
+    parcel_id: string;
+    assigned_use: LandUseAssignment | 'unknown';
+    distance_m: number;
+    compatibility_score: number;
+  }>;
+  reasons?: string[];
+  warnings?: string[];
+}
+
 export interface SpatialAssignmentExplanation {
   parcel_id: string | null;
   assigned_use: LandUseAssignment;
@@ -76,6 +96,7 @@ export interface SpatialAssignmentExplanation {
   risk_level: 'low' | 'moderate' | 'high' | 'unknown';
   best_suitability_use: LandUseAssignment;
   scores: SpatialAssignmentExplanationScores;
+  spatial_context?: SpatialAssignmentSpatialContext | null;
 }
 
 export interface ExplainSpatialAssignmentRequest {
@@ -83,6 +104,55 @@ export interface ExplainSpatialAssignmentRequest {
   parcel_properties: Record<string, any>;
   assigned_use: LandUseAssignment;
   target_mix?: Partial<LandUseMixTargets>;
+  use_spatial_compatibility?: boolean;
+  spatial_neighbor_radius_m?: number;
+  plan_assignments?: Array<{ parcel_id: string; use_label: LandUseAssignment | string }>;
+  plan_parcels?: any[];
+}
+
+export interface NearbyParcelsRequest {
+  parcel_id: string;
+  radius_m: number;
+  limit?: number;
+}
+
+export interface NearbyParcelResult {
+  parcel_id: string;
+  distance_m: number;
+}
+
+export interface NearbyPlanningSummary {
+  average_risk: number;
+  high_risk_count: number;
+  dominant_zoning: string;
+  zoning_counts: Record<string, number>;
+  land_use_counts: {
+    residential: number;
+    commercial: number;
+    industrial: number;
+    green: number;
+    unknown: number;
+  };
+  hazard_counts: {
+    flood: number;
+    fault: number;
+    liquefaction: number;
+    steep_slope: number;
+    fire: number;
+    esa: number;
+    mscp: number;
+  };
+  insight: string;
+}
+
+export interface NearbyParcelsResponse {
+  center_parcel_id: string;
+  radius_m: number;
+  count: number;
+  parcel_ids: string[];
+  results: NearbyParcelResult[];
+  summary?: NearbyPlanningSummary | null;
+  source: 'redis_geo' | 'memory_fallback';
 }
 
 export interface LandUseZone {
@@ -214,6 +284,14 @@ export interface SpatialOptimizationAssignment {
   use_label: string;
 }
 
+export interface SpatialCompatibilitySummary {
+  neighbor_pairs_evaluated: number;
+  compatible_pairs: number;
+  conflict_pairs: number;
+  green_buffer_pairs: number;
+  industrial_residential_conflicts: number;
+}
+
 export type SpatialOverlayLayerKey =
   | 'roads'
   | 'networks'
@@ -260,6 +338,9 @@ export interface SpatialOptimizationPlan {
   objectives: number[];
   assignments: SpatialOptimizationAssignment[];
   planning_metrics?: PlanningMetrics;
+  spatial_compatibility_score?: number;
+  spatial_compatibility_summary?: SpatialCompatibilitySummary | null;
+  spatial_compatibility_warnings?: string[];
 }
 
 export interface SpatialOptimizeRequest {
@@ -273,6 +354,9 @@ export interface SpatialOptimizeRequest {
   debug?: boolean;
   progress_every_generations?: number;
   interactive_mode?: boolean;
+  use_spatial_compatibility?: boolean;
+  spatial_neighbor_radius_m?: number;
+  spatial_compatibility_weight?: number;
 }
 
 export interface SpatialOptimizationResponse {
@@ -299,6 +383,10 @@ export interface SpatialOptimizationResponse {
     include_adjacency: boolean;
     adjacency_predicate: 'touches' | 'intersects';
     target_mix: Partial<LandUseMixTargets>;
+    use_spatial_compatibility?: boolean;
+    spatial_neighbor_radius_m?: number;
+    spatial_compatibility_weight?: number;
+    spatial_neighbor_pairs?: number;
     elapsed_seconds?: number;
     request_id?: string;
   };

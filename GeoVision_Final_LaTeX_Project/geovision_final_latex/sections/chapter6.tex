@@ -1,0 +1,109 @@
+\chapter{System Design and Architecture}
+\label{chap:design}
+
+This chapter presents the system design of GeoVision using editable LaTeX/TikZ diagrams. The diagrams replace the older placeholder figures and document the current repository architecture.
+
+\section{High-Level Architecture}
+
+GeoVision follows a client-server architecture with a React frontend, FastAPI backend, PostgreSQL database, Redis service, document retrieval store, and static GeoJSON assets. Figure~\ref{fig:system-architecture} summarizes the overall structure.
+
+\input{diagrams/system_architecture}
+
+The frontend is responsible for user interaction, map rendering, dashboard state, and report export. The backend is responsible for request validation, authentication, optimization, zoning retrieval, explanations, persistence, and streaming. PostgreSQL stores durable application data. Redis is optional but useful for cache and job-state behavior.
+
+\section{Frontend Architecture}
+
+The frontend uses a protected shell built around React Router and a state-driven dashboard layout. Public routes include welcome, login, and registration. Once authenticated, the user enters the main dashboard and can switch between Workbench, Environmental Agent, Layers, Plan Gallery, Copilot, and Settings.
+
+\input{diagrams/frontend_navigation}
+
+The most important frontend state is managed through context providers:
+
+\begin{itemize}
+  \item \textbf{AuthContext} stores the authenticated user, token state, and session restoration behavior.
+  \item \textbf{PlannerSettingsContext} stores planner preferences, optimization defaults, zoning behavior, and user account fields.
+  \item \textbf{PlannerWorkspaceContext} stores loaded parcel features, selected parcel IDs, primary parcel, generated plans, active plan index, and latest optimization metadata.
+\end{itemize}
+
+This structure prevents each page from maintaining isolated copies of the planning state. For example, the Environmental Agent page can generate plans, and the Plan Gallery can immediately read those plans from shared workspace context.
+
+\section{Backend Architecture}
+
+The backend is centered on \file{backend/main.py}, which creates the FastAPI application, registers middleware, mounts routers, defines direct endpoints, and initializes selected services. Figure~\ref{fig:backend-components} summarizes the backend boundaries.
+
+\input{diagrams/backend_components}
+
+The backend design separates request handling from service logic. Authentication and saved maps are implemented through routers and service modules. Spatial optimization, RAG, suitability prediction, assignment explanation, counterfactual risk analysis, and copilot streaming are exposed through route handlers that call focused services or agents.
+
+\section{Database Design}
+
+The database currently contains two main application tables: \code{users} and \code{saved\_maps}. The users table supports authentication. The saved maps table stores complete optimization artifacts, including input parcels and optimization results as JSONB. Figure~\ref{fig:database-erd} shows the relationship.
+
+\input{diagrams/database_erd}
+
+The saved maps design intentionally stores generated plan artifacts as JSONB because optimization outputs are nested and can evolve as the planning model changes. This is suitable for the current project because saved maps are user-scoped artifacts rather than normalized municipal records.
+
+\section{Spatial Optimization Design}
+
+The spatial optimizer accepts selected parcel GeoJSON features and optimizer settings. It returns multiple candidate plans instead of one final plan. The workflow is shown in Figure~\ref{fig:optimization-workflow}.
+
+\input{diagrams/optimization_workflow}
+
+The optimizer request includes target mix, number of output plans, population size, generation count, adjacency behavior, debug mode, progress frequency, and interactive mode. The backend applies caps for large requests, normalizes target mix, optionally checks Redis cache, and executes NSGA-II if no cache entry is available.
+
+\section{Zoning RAG Design}
+
+The zoning flow connects the selected parcel to the user's zoning question. It stores session context so the user does not need to repeat the APN and parcel details in every turn. Figure~\ref{fig:rag-pipeline} presents the RAG pipeline.
+
+\input{diagrams/rag_pipeline}
+
+The design includes fallback behavior. If the full RAG service is unavailable, the endpoint returns a clear placeholder-style answer and does not crash the entire dashboard. This is important for demonstration reliability.
+
+\section{Copilot Streaming Design}
+
+The copilot is designed as a streaming workflow. Instead of waiting for a single final answer, the frontend receives Server-Sent Events and updates the chat and timeline as events arrive. Figure~\ref{fig:copilot-stream} shows this design.
+
+\input{diagrams/copilot_stream}
+
+This streaming design improves transparency because users can see that tools are being started and completed. It also allows the frontend to render partial output while longer workflows continue.
+
+\section{Saved Maps Design}
+
+Saving plans is now part of the implementation. A generated optimization result can be persisted through the saved maps API and reopened later. Figure~\ref{fig:saved-maps-workflow} shows the flow.
+
+\input{diagrams/saved_maps_workflow}
+
+The saved map payload contains the input parcels and the optimization result. This means the frontend can restore enough state to review the saved plan without rerunning the optimizer.
+
+\section{Deployment Design}
+
+The Docker Compose deployment uses separate services for frontend, backend, migration, PostgreSQL, and Redis. Figure~\ref{fig:deployment} shows the container-level view.
+
+\input{diagrams/deployment_diagram}
+
+The migration service runs \code{alembic upgrade head} before the backend starts. This reduces manual setup mistakes and ensures the database has the expected tables.
+
+\section{Data Flow Summary}
+
+\begin{table}[H]
+\centering
+\caption{Main data flows in GeoVision}
+\label{tab:data-flows}
+\begin{tabularx}{\textwidth}{L{3.2cm}Y}
+\toprule
+\textbf{Flow} & \textbf{Data Movement} \\
+\midrule
+Authentication & Login/register form data goes to backend; token and user payload return to frontend; token is attached to protected requests. \\
+Parcel loading & Frontend loads GeoJSON asset, registers features in workspace context, and uses feature IDs for selection. \\
+Optimization & Selected features and target settings go to backend; candidate plans and objective metadata return to Plan Gallery. \\
+Assignment explanation & Parcel properties, assigned use, and target mix go to backend; reasons, warnings, risk labels, and impact labels return to frontend. \\
+Zoning chat & APN, parcel context, question, and session ID go to backend; answer, citations, and session ID return. \\
+Saved maps & Input parcels and optimization result go to PostgreSQL as JSONB; saved map metadata and full payload are returned on list/open actions. \\
+PDF export & Frontend computes report summary and captures map image; jsPDF builds the report on the client. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Conclusion}
+
+GeoVision's design is modular enough for extension but practical enough for demonstration. The diagrams show that the project now has a clear architecture across frontend views, backend services, database tables, optimization, RAG, streaming, persistence, and deployment.

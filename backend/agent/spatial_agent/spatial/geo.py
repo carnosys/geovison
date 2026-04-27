@@ -81,18 +81,58 @@ def normalize_risk_score(properties: Mapping[str, Any]) -> float:
     return 0.0
 
 
+def _risk_to_suitability_scores(risk_norm: float) -> dict[str, float]:
+    risk = _clamp(float(risk_norm))
+
+    return {
+        "residential": max(0.0, 0.8 - risk),
+        "commercial": max(0.0, 0.7 - risk * 0.8),
+        "industrial": max(0.0, 0.6 - risk * 0.5),
+        "green": min(1.0, 0.2 + risk),
+    }
+
+
 def extract_suitability_scores(
     properties: Mapping[str, Any],
     land_use_labels: Sequence[str] = DEFAULT_LAND_USE_LABELS,
 ) -> dict[str, float]:
     normalized_labels = tuple(label.strip().lower() for label in land_use_labels)
-    return {
-        label: _clamp(_safe_float(
-            properties.get(f"suitability_{label}", properties.get(label, 0.0)), 0.0
-        ))
-        for label in normalized_labels
-    }
 
+    scores: dict[str, float] = {}
+    found_explicit_score = False
+
+    for label in normalized_labels:
+        raw_score = properties.get(f"suitability_{label}")
+        if raw_score is None:
+            raw_score = properties.get(label)
+
+        if raw_score is not None:
+            found_explicit_score = True
+            scores[label] = _clamp(_safe_float(raw_score, 0.0))
+        else:
+            scores[label] = 0.0
+
+    if found_explicit_score:
+        return scores
+
+    has_risk_signal = any(
+        properties.get(key) not in (None, "")
+        for key in (
+            "risk_score_norm",
+            "environmental_risk",
+            "xgb_risk_score",
+            "rule_risk_score",
+        )
+    )
+
+    if has_risk_signal:
+        derived = _risk_to_suitability_scores(normalize_risk_score(properties))
+        return {
+            label: derived.get(label, 0.0)
+            for label in normalized_labels
+        }
+
+    return scores
 
 def infer_allowed_use_labels(
     properties: Mapping[str, Any],

@@ -1,0 +1,32 @@
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.9cm and 1.2cm,
+  box/.style={rectangle, rounded corners=3pt, draw=GeoBlue, fill=GeoBlue!8, thick, align=center, text width=3.2cm, minimum height=0.9cm},
+  event/.style={rectangle, rounded corners=3pt, draw=GeoGreen!80!black, fill=GeoGreen!10, thick, align=center, text width=2.8cm, minimum height=0.8cm},
+  arrow/.style={-Latex, thick, draw=GeoGray}
+]
+\node[box] (user) {Planner query + selected parcels};
+\node[box, right=of user] (api) {POST /copilot/query};
+\node[box, right=of api] (orch) {Copilot orchestrator};
+\node[event, below=of orch, xshift=-3.6cm] (start) {agent\_start};
+\node[event, right=of start] (complete) {agent\_complete};
+\node[event, right=of complete] (chunk) {text\_chunk};
+\node[event, right=of chunk] (final) {final / error};
+\node[box, below=of complete, xshift=2.2cm] (ui) {Frontend chat, timeline, explanation panels};
+
+\draw[arrow] (user) -- (api);
+\draw[arrow] (api) -- (orch);
+\draw[arrow] (orch) -- (start);
+\draw[arrow] (orch) -- (complete);
+\draw[arrow] (orch) -- (chunk);
+\draw[arrow] (orch) -- (final);
+\draw[arrow] (start) -- (ui);
+\draw[arrow] (complete) -- (ui);
+\draw[arrow] (chunk) -- (ui);
+\draw[arrow] (final) -- (ui);
+\end{tikzpicture}}
+\caption{Planner copilot Server-Sent Events workflow}
+\label{fig:copilot-stream}
+\end{figure}

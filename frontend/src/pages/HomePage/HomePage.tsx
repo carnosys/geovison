@@ -26,6 +26,11 @@ import {
   ReferenceMapLayerVisibility,
   SpatialOverlayLayerKey,
   SpatialOverlayVisibility,
+<<<<<<< HEAD
+=======
+  CurrentStatePlanningMetrics,
+  SpatialOptimizationPlan,
+>>>>>>> 69c97424d721a9737b8c07a2f84a455eeb106706
   ViewType,
 } from '../../types';
 import { toast } from 'sonner';
@@ -164,6 +169,8 @@ export function HomePage({
   const [numOutputPlans, setNumOutputPlans] = useState<number>(
     settings.growthDemand.defaultPlanAlternatives
   );
+  const [useSpatialCompatibility, setUseSpatialCompatibility] = useState(false);
+  const [spatialCompatibilityRadiusM, setSpatialCompatibilityRadiusM] = useState(250);
   const [plannerErrorMessage, setPlannerErrorMessage] = useState<string | null>(null);
 
   // Sync output plans with settings
@@ -495,10 +502,12 @@ export function HomePage({
       interactive_mode: settings.scenarioGeneration.interactiveRun,
       diagnostics_mode: settings.scenarioGeneration.diagnosticsMode,
       num_output_plans: numOutputPlans,
+      use_spatial_compatibility: useSpatialCompatibility,
+      spatial_neighbor_radius_m: spatialCompatibilityRadiusM,
     });
 
     try {
-      const response = await apiClient.optimizeSpatialPlans({
+      const optimizePayload = {
         parcels: selectedFeatures,
         target_mix: normalizeTargetMix(mixTargets),
         num_output_plans: numOutputPlans,
@@ -509,7 +518,16 @@ export function HomePage({
         debug: settings.scenarioGeneration.diagnosticsMode,
         progress_every_generations: settings.scenarioGeneration.progressUpdateEvery,
         interactive_mode: settings.scenarioGeneration.interactiveRun,
-      });
+        use_spatial_compatibility: useSpatialCompatibility,
+        ...(useSpatialCompatibility
+          ? {
+              spatial_neighbor_radius_m: spatialCompatibilityRadiusM,
+              spatial_compatibility_weight: 0.15,
+            }
+          : {}),
+      };
+      console.log('[SpatialPlanner] optimize payload', optimizePayload);
+      const response = await apiClient.optimizeSpatialPlans(optimizePayload);
       console.info('[SpatialPlanner] Optimization response received', {
         request_id: response.settings?.request_id,
         elapsed_seconds: response.settings?.elapsed_seconds,
@@ -565,6 +583,10 @@ export function HomePage({
             numOutputPlans={numOutputPlans}
             onNumOutputPlansChange={setNumOutputPlans}
             maxOutputPlans={settings.growthDemand.maxPlanAlternatives}
+            useSpatialCompatibility={useSpatialCompatibility}
+            onUseSpatialCompatibilityChange={setUseSpatialCompatibility}
+            spatialCompatibilityRadiusM={spatialCompatibilityRadiusM}
+            onSpatialCompatibilityRadiusChange={setSpatialCompatibilityRadiusM}
             onGeneratePlans={handleGenerateLandUsePlan}
             isGeneratingPlans={isGeneratingPlan}
             errorMessage={plannerErrorMessage}

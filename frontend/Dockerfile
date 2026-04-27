@@ -1,13 +1,10 @@
-# Development Dockerfile for React frontend with hot reload
+# Development image for the React frontend
 FROM node:20-bullseye-slim
 
 WORKDIR /app
 
-# Accept build argument for API URL
-ARG VITE_API_URL=http://localhost:8000
-ENV VITE_API_URL=$VITE_API_URL
-
-# Install system packages required for npm builds
+# Install system packages that some frontend dependencies may need when npm
+# installs native or prebuilt binaries in the container.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     python3 \
@@ -16,14 +13,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy package files
+# Install dependencies first so they can be cached between source changes.
 COPY package.json package-lock.json ./
-
-# Install dependencies
 RUN npm ci
 
-# Expose port 3000 for Vite dev server
+# Copy the source tree. In docker-compose we bind-mount the project over this
+# path so changes on the host reflect immediately in the running dev server.
+COPY . .
+
 EXPOSE 3000
 
-# Run Vite dev server with host binding for Docker
 CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]

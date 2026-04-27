@@ -16,8 +16,13 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+ENV HF_HOME=/app/.cache/huggingface
+ENV SENTENCE_TRANSFORMERS_HOME=/app/.cache/sentence-transformers
+
 # Pre-download sentence-transformers model for faster startup
+RUN mkdir -p "$HF_HOME" "$SENTENCE_TRANSFORMERS_HOME"
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
+ENV HF_HUB_OFFLINE=1
 
 # Copy application code
 COPY . .

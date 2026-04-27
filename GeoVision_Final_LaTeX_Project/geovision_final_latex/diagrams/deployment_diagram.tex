@@ -1,0 +1,25 @@
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.9cm and 1.2cm,
+  svc/.style={rectangle, rounded corners=4pt, draw=GeoBlue, fill=GeoBlue!8, very thick, align=center, text width=3.4cm, minimum height=1.05cm},
+  db/.style={cylinder, shape border rotate=90, aspect=0.28, draw=GeoCyan!80!black, fill=GeoCyan!10, very thick, align=center, text width=2.9cm, minimum height=1.0cm},
+  arrow/.style={-Latex, thick, draw=GeoGray}
+]
+\node[svc] (browser) {Browser\\http://localhost:3001};
+\node[svc, right=of browser] (frontend) {frontend container\\nginx serves Vite build\\port 80};
+\node[svc, right=of frontend] (backend) {backend container\\FastAPI / Uvicorn\\port 8000};
+\node[svc, below=of backend, xshift=-2.0cm] (migrate) {migrate service\\alembic upgrade head};
+\node[db, right=of backend] (pg) {postgres:16-alpine\\geovision DB};
+\node[db, below=of pg] (redis) {redis:7-alpine\\cache + job state};
+
+\draw[arrow] (browser) -- (frontend);
+\draw[arrow] (frontend) -- node[above, font=\scriptsize]{VITE\_API\_URL} (backend);
+\draw[arrow] (backend) -- (pg);
+\draw[arrow] (backend) -- (redis);
+\draw[arrow] (migrate) -- (pg);
+\end{tikzpicture}}
+\caption{Docker Compose deployment view}
+\label{fig:deployment}
+\end{figure}

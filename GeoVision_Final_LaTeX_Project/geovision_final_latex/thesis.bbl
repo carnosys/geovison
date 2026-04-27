@@ -1,0 +1,71 @@
+\begin{thebibliography}{11}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Butler et~al.(2016)Butler, Daly, Doyle, Gillies, Hagen, and
+  Schaub]{geojson2016}
+Howard Butler, Martin Daly, Allan Doyle, Sean Gillies, Stefan Hagen, and Tim
+  Schaub.
+\newblock The geojson format.
+\newblock RFC 7946, 2016.
+
+\bibitem[Chen and Guestrin(2016)]{xgboost2016}
+Tianqi Chen and Carlos Guestrin.
+\newblock Xgboost: A scalable tree boosting system.
+\newblock In \emph{Proceedings of the 22nd ACM SIGKDD International Conference
+  on Knowledge Discovery and Data Mining}, pages 785--794, 2016.
+
+\bibitem[Deb et~al.(2002)Deb, Pratap, Agarwal, and Meyarivan]{debnsgaii2002}
+Kalyanmoy Deb, Amrit Pratap, Sameer Agarwal, and T.~Meyarivan.
+\newblock A fast and elitist multiobjective genetic algorithm: Nsga-ii.
+\newblock \emph{IEEE Transactions on Evolutionary Computation}, 6\penalty0
+  (2):\penalty0 182--197, 2002.
+
+\bibitem[{Docker Inc.}(2026)]{docker}
+{Docker Inc.}
+\newblock Docker documentation.
+\newblock Official documentation, 2026.
+
+\bibitem[{Leaflet Project}(2026)]{leaflet}
+{Leaflet Project}.
+\newblock Leaflet: An open-source javascript library for interactive maps.
+\newblock Official documentation, 2026.
+
+\bibitem[Lewis et~al.(2020)Lewis, Perez, Piktus, Petroni, Karpukhin, Goyal,
+  Kuttler, Lewis, Yih, Rocktäschel, Riedel, and Kiela]{rag2020}
+Patrick Lewis, Ethan Perez, Aleksandra Piktus, Fabio Petroni, Vladimir
+  Karpukhin, Naman Goyal, Heinrich Kuttler, Mike Lewis, Wen-tau Yih, Tim
+  Rocktäschel, Sebastian Riedel, and Douwe Kiela.
+\newblock Retrieval-augmented generation for knowledge-intensive nlp tasks.
+\newblock In \emph{Advances in Neural Information Processing Systems},
+  volume~33, 2020.
+
+\bibitem[{PostgreSQL Global Development Group}(2026)]{postgresql}
+{PostgreSQL Global Development Group}.
+\newblock Postgresql documentation.
+\newblock Official documentation, 2026.
+
+\bibitem[{React Team}(2026)]{react}
+{React Team}.
+\newblock React documentation.
+\newblock Official documentation, 2026.
+
+\bibitem[{Redis Ltd.}(2026)]{redis}
+{Redis Ltd.}
+\newblock Redis documentation.
+\newblock Official documentation, 2026.
+
+\bibitem[{SQLAlchemy Project}(2026)]{sqlalchemy}
+{SQLAlchemy Project}.
+\newblock Sqlalchemy and alembic documentation.
+\newblock Official documentation, 2026.
+
+\bibitem[{vis.gl}(2026)]{deckgl}
+{vis.gl}.
+\newblock deck.gl documentation.
+\newblock Official documentation, 2026.
+
+\end{thebibliography}

@@ -1,0 +1,63 @@
+\chapter{Appendix: Operational Reference}
+
+\section{Recommended Demo Script}
+
+\begin{enumerate}[label=\arabic*.]
+  \item Start the system with Docker Compose.
+  \item Register a new user and log in.
+  \item Open the Workbench and explain the loaded parcel and planning-readiness summary.
+  \item Open the Environmental Agent page and select a group of parcels.
+  \item Apply a scenario preset, adjust mix targets if needed, and generate alternatives.
+  \item Review the returned alternatives in Plan Gallery.
+  \item Click a parcel assignment and show the assignment explanation.
+  \item Save the generated map, open the saved maps panel, and reopen the saved map.
+  \item Export the planner PDF report and show the map image, target-vs-actual mix, conflicts, warnings, and objective appendix.
+  \item Open the Layers page, select a parcel, and ask a zoning question.
+  \item Open the Copilot page and show streamed events.
+\end{enumerate}
+
+\section{Key Files}
+
+\begin{longtable}{L{5.0cm}L{8.0cm}}
+\caption{Important repository files}\label{tab:key-files}\\
+\toprule
+\textbf{File} & \textbf{Purpose} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{File} & \textbf{Purpose} \\
+\midrule
+\endhead
+\file{backend/main.py} & FastAPI app, middleware, direct endpoints, RAG, spatial, copilot, risk. \\
+\file{backend/config.py} & Environment-backed settings for database, Redis, JWT, CORS, RAG, cache TTL. \\
+\file{backend/database.py} & PostgreSQL connection and Alembic migration helper. \\
+\file{backend/models.py} & SQLAlchemy models for users and saved maps. \\
+\file{backend/routers/auth.py} & Authentication routes and current-user dependency. \\
+\file{backend/routers/saved\_maps.py} & Saved maps CRUD routes. \\
+\file{backend/services/saved\_map\_service.py} & Saved map persistence logic. \\
+\file{backend/services/assignment\_explainer.py} & Planner-friendly assignment explanations. \\
+\file{backend/services/spatial\_cache.py} & Spatial optimization cache key and target mix helpers. \\
+\file{frontend/src/App.tsx} & Frontend routing, protected routes, providers, active dashboard view. \\
+\file{frontend/src/context/PlannerWorkspaceContext.tsx} & Shared loaded parcels, selected parcels, generated plans, active plan state. \\
+\file{frontend/src/pages/WorkbenchPage/WorkbenchPage.tsx} & Planner command center. \\
+\file{frontend/src/pages/HomePage/HomePage.tsx} & Environmental Agent, map selection, scenario presets, optimization call. \\
+\file{frontend/src/pages/LayersPage/LayersPage.tsx} & Parcel map and zoning chat split view. \\
+\file{frontend/src/pages/PlanGalleryPage/PlanGalleryPage.tsx} & Plan comparison, saved maps, assignment explanations, PDF export. \\
+\file{frontend/src/utils/api.ts} & Frontend API client for backend communication. \\
+\file{docker-compose.yml} & Multi-service deployment definition. \\
+\bottomrule
+\end{longtable}
+
+\section{Suggested Final Screenshot Slots}
+
+This LaTeX project intentionally uses editable TikZ diagrams instead of placeholder screenshots. If final runtime screenshots are required by the department, add them after this appendix or inside Chapter 7:
+
+\begin{itemize}
+  \item Workbench command center after parcels are loaded.
+  \item Environmental Agent page with selected parcels and scenario presets.
+  \item Plan Gallery with generated plans and assignment explanation panel.
+  \item Saved maps panel after saving a generated plan.
+  \item Planner PDF export preview.
+  \item Layers page with zoning RAG answer.
+  \item Copilot page with streamed tool events.
+\end{itemize}

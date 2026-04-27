@@ -1,0 +1,30 @@
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.8cm and 1.0cm,
+  box/.style={rectangle, rounded corners=3pt, draw=GeoBlue, fill=GeoBlue!8, thick, align=center, text width=3.2cm, minimum height=0.9cm},
+  data/.style={cylinder, shape border rotate=90, aspect=0.28, draw=GeoCyan!80!black, fill=GeoCyan!10, thick, align=center, text width=2.9cm, minimum height=1.0cm},
+  arrow/.style={-Latex, thick, draw=GeoGray}
+]
+\node[box] (plan) {Generated optimization result};
+\node[box, right=of plan] (dialog) {Save map dialog or quick save};
+\node[box, right=of dialog] (api) {POST /saved-maps\\Bearer token};
+\node[data, right=of api] (db) {PostgreSQL\\saved\_maps JSONB};
+\node[box, below=of db] (list) {List saved maps};
+\node[box, left=of list] (open) {Open saved map};
+\node[box, left=of open] (restore) {Restore workspace plans and parcels};
+\node[box, below=of open] (manage) {Patch metadata or delete};
+
+\draw[arrow] (plan) -- (dialog);
+\draw[arrow] (dialog) -- (api);
+\draw[arrow] (api) -- (db);
+\draw[arrow] (db) -- (list);
+\draw[arrow] (list) -- (open);
+\draw[arrow] (open) -- (restore);
+\draw[arrow] (open) -- (manage);
+\draw[arrow] (manage) -| (db);
+\end{tikzpicture}}
+\caption{Saved maps persistence workflow}
+\label{fig:saved-maps-workflow}
+\end{figure}

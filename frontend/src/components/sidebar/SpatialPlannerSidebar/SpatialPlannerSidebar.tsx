@@ -63,6 +63,14 @@ interface SpatialPlannerSidebarProps {
   onNumOutputPlansChange: (value: number) => void;
   /** Maximum allowed value for output plans slider */
   maxOutputPlans: number;
+  /** Whether centroid-neighbour spatial compatibility should affect plan scoring */
+  useSpatialCompatibility: boolean;
+  /** Callback when spatial compatibility is toggled */
+  onUseSpatialCompatibilityChange: (value: boolean) => void;
+  /** Current spatial compatibility neighbour radius */
+  spatialCompatibilityRadiusM: number;
+  /** Callback when spatial compatibility neighbour radius changes */
+  onSpatialCompatibilityRadiusChange: (value: number) => void;
   /** Callback to trigger plan generation */
   onGeneratePlans: () => void;
   /** Whether plan generation is in progress */
@@ -86,6 +94,12 @@ const MIX_LABELS: Record<keyof LandUseMixTargets, string> = {
   industrial: 'Industrial',
   green: 'Green',
 };
+
+const SPATIAL_COMPATIBILITY_RADII = [
+  { label: '250m', value: 250 },
+  { label: '500m', value: 500 },
+  { label: '1km', value: 1000 },
+];
 
 const SCENARIO_PRESETS: ScenarioPreset[] = [
   {
@@ -176,6 +190,10 @@ export function SpatialPlannerSidebar({
   numOutputPlans,
   onNumOutputPlansChange,
   maxOutputPlans,
+  useSpatialCompatibility,
+  onUseSpatialCompatibilityChange,
+  spatialCompatibilityRadiusM,
+  onSpatialCompatibilityRadiusChange,
   onGeneratePlans,
   isGeneratingPlans,
   errorMessage,
@@ -300,6 +318,40 @@ export function SpatialPlannerSidebar({
               className="mix-control__slider mix-control__slider--secondary"
               aria-label="Number of output plans to generate"
             />
+          </div>
+
+          <div className="spatial-compatibility-control">
+            <label className="spatial-compatibility-control__toggle">
+              <span>
+                <strong>Use spatial compatibility</strong>
+                <small>
+                  Encourages compatible land-use clusters and discourages conflicting nearby assignments.
+                </small>
+              </span>
+              <input
+                type="checkbox"
+                checked={useSpatialCompatibility}
+                onChange={(event) => onUseSpatialCompatibilityChange(event.target.checked)}
+                aria-label="Use spatial compatibility"
+              />
+            </label>
+            <div className="spatial-compatibility-control__radii" aria-label="Spatial compatibility radius">
+              {SPATIAL_COMPATIBILITY_RADII.map((radius) => (
+                <button
+                  key={radius.value}
+                  type="button"
+                  className={`spatial-compatibility-control__radius${
+                    spatialCompatibilityRadiusM === radius.value
+                      ? ' spatial-compatibility-control__radius--active'
+                      : ''
+                  }`}
+                  disabled={!useSpatialCompatibility}
+                  onClick={() => onSpatialCompatibilityRadiusChange(radius.value)}
+                >
+                  {radius.label}
+                </button>
+              ))}
+            </div>
           </div>
         </section>
 

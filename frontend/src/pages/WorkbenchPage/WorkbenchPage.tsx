@@ -1,10 +1,10 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Layers, Leaf, LayoutGrid, Sparkles } from 'lucide-react';
 import { DashboardLayout } from '../../layouts/DashboardLayout/DashboardLayout';
 import { usePlannerWorkspace } from '../../context/PlannerWorkspaceContext';
 import { usePlannerSettings } from '../../context/PlannerSettingsContext';
 import { useAuth } from '../../context/AuthContext';
-import type { Metrics, LandUseZone, ViewType } from '../../types';
+import type { LandUseZone, NearbyParcelsResponse, Metrics, ViewType } from '../../types';
 import {
   buildSelectedFeatures,
   formatArea,
@@ -14,8 +14,10 @@ import {
   summarizeFeatures,
   WORKSPACE_SOURCE_MODE_LABEL,
 } from '../../utils/plannerWorkspace';
+import { apiClient } from '../../utils/api';
 import { WorkbenchSummaryCards } from '../../components/workbench/WorkbenchSummaryCards';
 import { PlanningAreaOverviewCard } from '../../components/workbench/PlanningAreaOverviewCard';
+import { NearbyPlanningContextCard } from '../../components/workbench/NearbyPlanningContextCard';
 import { SelectionInsightCard } from '../../components/workbench/SelectionInsightCard';
 import { NextActionsCard } from '../../components/workbench/NextActionsCard';
 import { OptimizationSnapshotCard } from '../../components/workbench/OptimizationSnapshotCard';
@@ -46,16 +48,33 @@ export function WorkbenchPage({
     totalLoadedParcels,
     selectedParcelIds,
     selectedFeatureById,
+    primarySelectedParcelId,
     generatedPlans,
     objectiveNames,
     latestOptimization,
     registerLoadedParcelFeatures,
+    replaceSelection,
     addToSelection,
     toggleSelectedParcel,
     clearSelection,
     selectAllLoadedParcels,
     setPrimarySelectedParcel,
   } = usePlannerWorkspace();
+  const [nearbyLoadingRadius, setNearbyLoadingRadius] = useState<number | null>(null);
+  const [nearbySelectedRadius, setNearbySelectedRadius] = useState<number | null>(null);
+  const [nearbyContextResponse, setNearbyContextResponse] = useState<NearbyParcelsResponse | null>(
+    null
+  );
+  const [nearbyStatusMessage, setNearbyStatusMessage] = useState<string | null>(null);
+  const [nearbyErrorMessage, setNearbyErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNearbyContextResponse(null);
+    setNearbySelectedRadius(null);
+    setNearbyStatusMessage(null);
+    setNearbyErrorMessage(null);
+    setNearbyLoadingRadius(null);
+  }, [primarySelectedParcelId]);
 
   const selectedFeatures = useMemo(
     () => buildSelectedFeatures(selectedParcelIds, selectedFeatureById, loadedFeatureById),
@@ -95,6 +114,46 @@ export function WorkbenchPage({
     selectionSummary.multiConstraintParcelCount,
     selectionSummary.protectedParcelCount,
   ]);
+
+  const handleNearbyRadiusSelect = async (radiusM: number) => {
+    if (!primarySelectedParcelId) {
+      setNearbyErrorMessage('Select a primary parcel first.');
+      setNearbyStatusMessage(null);
+      return;
+    }
+
+    setNearbySelectedRadius(radiusM);
+    setNearbyLoadingRadius(radiusM);
+    setNearbyErrorMessage(null);
+    setNearbyStatusMessage(null);
+    setNearbyContextResponse(null);
+
+    try {
+      const response = await apiClient.nearbyParcels({
+        parcel_id: primarySelectedParcelId,
+        radius_m: radiusM,
+        limit: 150,
+      });
+
+      const featureById = new Map<string, any>();
+      for (const parcelId of response.parcel_ids) {
+        const feature = loadedFeatureById.get(parcelId);
+        if (feature) {
+          featureById.set(parcelId, feature);
+        }
+      }
+
+      replaceSelection(response.parcel_ids, featureById);
+      setNearbyContextResponse(response);
+      setNearbyStatusMessage(`Selected ${response.count} parcels within ${radiusM}m.`);
+    } catch (error: any) {
+      const message = error?.message || 'Failed to load nearby parcels.';
+      setNearbyErrorMessage(message);
+      setNearbyContextResponse(null);
+    } finally {
+      setNearbyLoadingRadius(null);
+    }
+  };
 
   const summaryItems = useMemo(
     () => [
@@ -190,7 +249,7 @@ export function WorkbenchPage({
           <div className="workbench-hero__content">
             <div>
               <div className="workbench-hero__eyebrow">Planner Command Center</div>
-              <h1 className="workbench-hero__title">GeoVision Workbench</h1>
+              <h1 className="workbench-hero__title">Geovision Workbench</h1>
               <p className="workbench-hero__subtitle">
                 Launch workflows, inspect planning readiness, and move between parcel selection,
                 zoning guidance, optimization, and plan review from one operational dashboard.
@@ -248,6 +307,8 @@ export function WorkbenchPage({
           <PlanningAreaOverviewCard
             selectedParcelIds={selectedParcelIds}
             totalLoadedParcels={totalLoadedParcels}
+            primarySelectedParcelId={primarySelectedParcelId}
+            selectedNearbyRadius={nearbySelectedRadius}
             primaryConstraint={loadedSummary.dominantConstraint ?? 'No flagged constraint'}
             constrainedParcels={formatCountShare(
               loadedSummary.constrainedParcelCount,
@@ -275,9 +336,21 @@ export function WorkbenchPage({
                 featureById.get(firstParcelId) ?? null
               );
             }}
-          /> 
+            onNearbyRadiusSelect={handleNearbyRadiusSelect}
+            isNearbyLoading={nearbyLoadingRadius !== null}
+            nearbyStatusMessage={nearbyStatusMessage}
+            nearbyErrorMessage={nearbyErrorMessage}
+            />
 
           <div className="workbench-side-stack">
+            <NearbyPlanningContextCard
+              primarySelectedParcelId={primarySelectedParcelId}
+              selectedNearbyRadius={nearbySelectedRadius}
+              nearbyResponse={nearbyContextResponse}
+              isNearbyLoading={nearbyLoadingRadius !== null}
+              nearbyErrorMessage={nearbyErrorMessage}
+            />
+
             <SelectionInsightCard
               selectedParcelCount={selectedParcelIds.length}
               parcelPreview={previewParcelIds(selectedParcelIds)}

@@ -1,0 +1,30 @@
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.9cm and 1.0cm,
+  box/.style={rectangle, rounded corners=3pt, draw=GeoBlue, fill=GeoBlue!8, thick, align=center, text width=3.1cm, minimum height=0.9cm},
+  store/.style={cylinder, shape border rotate=90, aspect=0.28, draw=GeoCyan!80!black, fill=GeoCyan!10, thick, align=center, text width=2.8cm, minimum height=1.0cm},
+  arrow/.style={-Latex, thick, draw=GeoGray}
+]
+\node[box] (parcel) {Selected parcel\\APN + properties};
+\node[box, right=of parcel] (question) {Planner zoning question};
+\node[box, right=of question] (session) {Chat session memory};
+\node[box, right=of session] (query) {Construct enriched query};
+\node[store, below=of query] (chroma) {Vector store\\zoning chunks};
+\node[box, right=of query] (retrieve) {Retrieve and filter chunks};
+\node[box, right=of retrieve] (answer) {Compose answer + citations};
+\node[box, below=of answer] (fallback) {Fallback answer if RAG unavailable};
+
+\draw[arrow] (parcel) -- (question);
+\draw[arrow] (question) -- (session);
+\draw[arrow] (session) -- (query);
+\draw[arrow] (query) -- (retrieve);
+\draw[arrow] (query) -- (chroma);
+\draw[arrow] (chroma) -- (retrieve);
+\draw[arrow] (retrieve) -- (answer);
+\draw[arrow] (query) |- (fallback);
+\end{tikzpicture}}
+\caption{Zoning RAG pipeline}
+\label{fig:rag-pipeline}
+\end{figure}

@@ -1,0 +1,40 @@
+\begin{figure}[H]
+\centering
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[
+  entity/.style={rectangle split, rectangle split parts=2, draw=GeoBlue, fill=GeoBlue!8, rounded corners=3pt, thick, text width=5.9cm, minimum height=1.0cm, font=\small},
+  arrow/.style={-Latex, thick, draw=GeoGray}
+]
+\node[entity] (users) {
+  \textbf{users}
+  \nodepart{second}
+  id BIGINT PK\\
+  email TEXT UNIQUE\\
+  username TEXT UNIQUE\\
+  hashed\_password TEXT\\
+  is\_active BOOLEAN\\
+  created\_at TIMESTAMP\\
+  updated\_at TIMESTAMP
+};
+
+\node[entity, right=2.3cm of users] (maps) {
+  \textbf{saved\_maps}
+  \nodepart{second}
+  id BIGINT PK\\
+  user\_id BIGINT FK\\
+  name TEXT\\
+  description TEXT NULL\\
+  parcel\_count INTEGER\\
+  plan\_count INTEGER\\
+  selected\_plan\_rank INTEGER NULL\\
+  input\_parcels JSONB\\
+  optimization\_result JSONB\\
+  created\_at TIMESTAMP\\
+  updated\_at TIMESTAMP
+};
+
+\draw[arrow] (users.south east) to[out=-25,in=-155,looseness=0.9] node[midway, below=5pt, fill=white, inner sep=2pt, font=\scriptsize]{one user owns many saved maps} (maps.south west);
+\end{tikzpicture}}
+\caption{Database entity relationship diagram}
+\label{fig:database-erd}
+\end{figure}

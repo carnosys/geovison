@@ -675,12 +675,36 @@ export async function capturePlanMapImage(element: HTMLElement | null): Promise<
   try {
     const { default: html2canvas } = await import('html2canvas');
     const canvas = await html2canvas(element, {
-      backgroundColor: '#ffffff',
-      scale: Math.min(2, window.devicePixelRatio || 1.5),
-      useCORS: true,
-      allowTaint: false,
-      logging: false,
+  backgroundColor: '#ffffff',
+  scale: 2,
+  useCORS: true,
+  onclone: (clonedDoc) => {
+    clonedDoc.querySelectorAll('*').forEach((node) => {
+      const el = node as HTMLElement;
+      const computed = clonedDoc.defaultView?.getComputedStyle(el);
+
+      if (!computed) return;
+
+      const stylesToCheck = [
+        'color',
+        'backgroundColor',
+        'borderColor',
+        'outlineColor',
+      ] as const;
+
+      stylesToCheck.forEach((styleName) => {
+        const value = computed[styleName];
+        if (value && value.includes('oklch')) {
+          if (styleName === 'backgroundColor') {
+            el.style.backgroundColor = '#ffffff';
+          } else {
+            el.style[styleName] = '#1f2937';
+          }
+        }
+      });
     });
+  },
+});
     return canvas.toDataURL('image/png', 0.92);
   } catch (error) {
     console.warn('[PlanReport] map capture failed', error);

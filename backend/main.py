@@ -64,12 +64,26 @@ from config import get_settings
 from routers.auth import router as auth_router
 from routers.orchestrator import router as orchestrator_router
 from routers.saved_maps import router as saved_maps_router
+from services.nearby_parcels import (
+    NearbyParcelDataError,
+    NearbyParcelLookupError,
+    NearbyParcelNotFoundError,
+    get_nearby_parcels_service,
+)
 from services.redis_store import get_redis_store
 from services.assignment_explainer import explain_assignment
 from services.spatial_cache import (
     build_spatial_optimize_cache_key,
     get_spatial_optimize_cache_ttl_seconds,
     normalize_target_mix,
+)
+from services.spatial_compatibility import (
+    build_neighbor_pairs,
+    build_parcel_feature_lookup,
+    explain_assignment_spatial_context,
+    explain_spatial_compatibility,
+    make_spatial_compatibility_objective,
+    score_spatial_compatibility,
 )
 from services.shared import get_suitability_agent, resolve_rag_persist_dir
 from utils.features import FEATURE_SCHEMA, attach_features
@@ -127,6 +141,7 @@ app.include_router(saved_maps_router, prefix="/api")
 _rag: Optional[RagService] = None
 _rag_unavailable_reason: Optional[str] = None
 _spatial_agent: Optional[SpatialAgent] = None
+_nearby_parcels_service = None
 _redis_store = None
 
 # Configure logging
@@ -141,6 +156,13 @@ def _get_redis_store_cached():
     if _redis_store is None:
         _redis_store = get_redis_store()
     return _redis_store
+
+
+def _get_nearby_parcels_service():
+    global _nearby_parcels_service
+    if _nearby_parcels_service is None:
+        _nearby_parcels_service = get_nearby_parcels_service()
+    return _nearby_parcels_service
 
 
 _chat_sessions = ChatSessionStore(
@@ -542,6 +564,53 @@ class SpatialOptimizeRequest(BaseModel):
         True,
         description="Apply interactive runtime caps for UI responsiveness.",
     )
+    use_spatial_compatibility: bool = Field(
+        False,
+        description="Enable centroid-neighbour spatial compatibility scoring.",
+    )
+    spatial_neighbor_radius_m: float = Field(
+        250,
+        gt=0,
+        le=5000,
+        description="Neighbour search radius in meters for spatial compatibility.",
+    )
+    spatial_compatibility_weight: float = Field(
+        0.15,
+        ge=0,
+        le=1,
+        description="Small weighting factor for spatial compatibility penalty objective.",
+    )
+
+
+class NearbyParcelsRequest(BaseModel):
+    parcel_id: str = Field(..., min_length=1)
+    radius_m: float = Field(..., gt=0, le=5000)
+    limit: int = Field(default=150, ge=1, le=1000)
+
+
+class NearbyParcelResult(BaseModel):
+    parcel_id: str
+    distance_m: float
+
+
+class NearbyPlanningSummary(BaseModel):
+    average_risk: float
+    high_risk_count: int
+    dominant_zoning: str
+    zoning_counts: Dict[str, int]
+    land_use_counts: Dict[str, int]
+    hazard_counts: Dict[str, int]
+    insight: str
+
+
+class NearbyParcelsResponse(BaseModel):
+    center_parcel_id: str
+    radius_m: float
+    count: int
+    parcel_ids: List[str]
+    results: List[NearbyParcelResult]
+    summary: NearbyPlanningSummary | None = None
+    source: Literal["redis_geo", "memory_fallback"]
 
 
 class ExplainAssignmentRequest(BaseModel):
@@ -549,6 +618,24 @@ class ExplainAssignmentRequest(BaseModel):
     parcel_properties: Dict[str, Any]
     assigned_use: Literal["residential", "commercial", "industrial", "green"]
     target_mix: Dict[str, float] = Field(default_factory=dict)
+    use_spatial_compatibility: bool = Field(
+        False,
+        description="When true, include neighbour-aware context in the assignment explanation.",
+    )
+    spatial_neighbor_radius_m: float = Field(
+        250,
+        gt=0,
+        le=5000,
+        description="Neighbour radius used to explain local spatial compatibility.",
+    )
+    plan_assignments: List[Dict[str, Any]] = Field(
+        default_factory=list,
+        description="Assignments for the selected generated plan.",
+    )
+    plan_parcels: List[GeoJSONFeature] = Field(
+        default_factory=list,
+        description="GeoJSON features for parcels in the selected generated plan.",
+    )
 
 
 @app.get("/api/health", tags=["system"])
@@ -889,7 +976,46 @@ def spatial_generate(request: SpatialGenerateRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=500, detail="Internal server error while generating spatial output.")
 
 
+<<<<<<< HEAD
 @app.post("/api/spatial/optimize", tags=["spatial"])
+=======
+@app.post("/spatial/nearby-parcels", tags=["spatial"])
+@app.post("/api/spatial/nearby-parcels", tags=["spatial"], include_in_schema=False)
+def spatial_nearby_parcels(body: NearbyParcelsRequest) -> Dict[str, Any]:
+    try:
+        service = _get_nearby_parcels_service()
+        response = service.nearby_parcels(
+            parcel_id=body.parcel_id,
+            radius_m=body.radius_m,
+            limit=body.limit,
+        )
+        return NearbyParcelsResponse(
+            center_parcel_id=response["center_parcel_id"],
+            radius_m=response["radius_m"],
+            count=response["count"],
+            parcel_ids=response["parcel_ids"],
+            results=[NearbyParcelResult(**item) for item in response["results"]],
+            summary=NearbyPlanningSummary(**response["summary"]) if response.get("summary") else None,
+            source=response["source"],
+        ).model_dump()
+    except NearbyParcelNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except NearbyParcelDataError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    except NearbyParcelLookupError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Parcel '{exc.args[0]}' was not found.")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logging.error("Error resolving nearby parcels: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Internal server error while resolving nearby parcels.")
+
+
+@app.post("/spatial/optimize", tags=["spatial"])
+@app.post("/api/spatial/optimize", tags=["spatial"], include_in_schema=False)
+>>>>>>> 69c97424d721a9737b8c07a2f84a455eeb106706
 @limiter.limit("10/minute")
 def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str, Any]:
     """
@@ -918,6 +1044,7 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
         if not body.parcels:
             raise HTTPException(status_code=400, detail="No parcels provided")
         features_as_dicts = _parcels_as_dicts(body.parcels)
+        parcel_feature_list = features_as_dicts
 
         parcel_count = len(body.parcels)
         warnings: List[str] = []
@@ -1042,6 +1169,34 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
         if normalized_target_mix:
             objectives.append(make_land_use_balance_penalty(normalized_target_mix))
 
+        parcel_feature_lookup = build_parcel_feature_lookup(parcel_feature_list)
+        spatial_neighbor_pairs = []
+        if body.use_spatial_compatibility:
+            spatial_neighbor_pairs = build_neighbor_pairs(
+                list(parcel_feature_lookup.keys()),
+                parcel_feature_lookup,
+                body.spatial_neighbor_radius_m,
+            )
+            objectives.append(
+                make_spatial_compatibility_objective(
+                    spatial_neighbor_pairs,
+                    parcel_feature_lookup,
+                    body.spatial_compatibility_weight,
+                )
+            )
+            progress_logger(
+                {
+                    "stage": "spatial_compatibility_neighbors_ready",
+                    "elapsed_seconds": time.perf_counter() - started_at,
+                    "parcel_count": parcel_count,
+                    "edge_count": len(spatial_neighbor_pairs),
+                }
+            )
+            if not spatial_neighbor_pairs:
+                warnings.append(
+                    "Spatial compatibility was enabled, but no nearby parcel pairs were found."
+                )
+
         redis_store = _get_redis_store_cached()
         spatial_cache_ttl_seconds = get_spatial_optimize_cache_ttl_seconds()
         spatial_cache_key: Optional[str] = None
@@ -1054,6 +1209,13 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
                 include_adjacency=effective_include_adjacency,
                 adjacency_predicate=body.adjacency_predicate,
                 target_mix=normalized_target_mix,
+                use_spatial_compatibility=body.use_spatial_compatibility,
+                spatial_neighbor_radius_m=(
+                    body.spatial_neighbor_radius_m if body.use_spatial_compatibility else None
+                ),
+                spatial_compatibility_weight=(
+                    body.spatial_compatibility_weight if body.use_spatial_compatibility else None
+                ),
             )
             try:
                 cached_response = redis_store.get_json(spatial_cache_key)
@@ -1084,7 +1246,6 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
             objective_functions=tuple(objectives),
         )
 
-        parcel_feature_list = _parcels_as_dicts(body.parcels)
         parcel_props_map, parcel_area_map = _build_parcel_lookup(parcel_feature_list)
 
         result = optimizer.optimize_geojson_features(
@@ -1116,22 +1277,38 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
                 parcel_props_map, parcel_area_map, plan_assignments_dicts
             )
 
-            plans_payload.append(
-                {
-                    "rank": plan.rank,
-                    "crowding_distance": crowding_distance,
-                    "objectives": objective_values,
-                    "planning_metrics": planning_metrics,
-                    "assignments": [
-                        {
-                            "parcel_id": assignment.parcel_id,
-                            "use_code": assignment.use_code,
-                            "use_label": assignment.use_label,
-                        }
-                        for assignment in plan.assignments
-                    ],
-                }
-            )
+            plan_payload = {
+                "rank": plan.rank,
+                "crowding_distance": crowding_distance,
+                "objectives": objective_values,
+                "planning_metrics": planning_metrics,
+                "assignments": [
+                    {
+                        "parcel_id": assignment.parcel_id,
+                        "use_code": assignment.use_code,
+                        "use_label": assignment.use_label,
+                    }
+                    for assignment in plan.assignments
+                ],
+            }
+            if body.use_spatial_compatibility:
+                spatial_result = score_spatial_compatibility(
+                    plan_assignments_dicts,
+                    spatial_neighbor_pairs,
+                    parcel_feature_lookup,
+                )
+                plan_payload.update(
+                    {
+                        "spatial_compatibility_score": spatial_result["score"],
+                        "spatial_compatibility_summary": spatial_result["summary"],
+                        "spatial_compatibility_warnings": explain_spatial_compatibility(
+                            plan_assignments_dicts,
+                            spatial_neighbor_pairs,
+                            parcel_feature_lookup,
+                        ),
+                    }
+                )
+            plans_payload.append(plan_payload)
 
         total_hazard_parcels = sum(
             1 for props in parcel_props_map.values()
@@ -1185,6 +1362,10 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
                 "include_adjacency": effective_include_adjacency,
                 "adjacency_predicate": body.adjacency_predicate,
                 "target_mix": normalized_target_mix,
+                "use_spatial_compatibility": body.use_spatial_compatibility,
+                "spatial_neighbor_radius_m": body.spatial_neighbor_radius_m,
+                "spatial_compatibility_weight": body.spatial_compatibility_weight,
+                "spatial_neighbor_pairs": len(spatial_neighbor_pairs),
                 "elapsed_seconds": elapsed_seconds,
                 "request_id": request_id,
             },
@@ -1236,15 +1417,73 @@ def spatial_explain_assignment(body: ExplainAssignmentRequest) -> Dict[str, Any]
                     resolved_parcel_id = candidate
                     break
 
+        spatial_context = None
+        if (
+            body.use_spatial_compatibility
+            and resolved_parcel_id
+            and body.plan_assignments
+            and body.plan_parcels
+        ):
+            plan_parcel_dicts = _parcels_as_dicts(body.plan_parcels)
+            parcel_feature_lookup = build_parcel_feature_lookup(plan_parcel_dicts)
+            plan_parcel_ids = [
+                str(item.get("parcel_id") or item.get("parcelId") or item.get("APN") or "").strip()
+                for item in body.plan_assignments
+            ]
+            plan_parcel_ids = [parcel_id for parcel_id in plan_parcel_ids if parcel_id]
+
+            neighbor_pairs = build_neighbor_pairs(
+                plan_parcel_ids or list(parcel_feature_lookup.keys()),
+                parcel_feature_lookup,
+                body.spatial_neighbor_radius_m,
+            )
+ 
+            clicked_pairs = [
+            pair for pair in neighbor_pairs
+            if str(pair[0]) == str(resolved_parcel_id) or str(pair[1]) == str(resolved_parcel_id)
+            ]
+
+            logging.info(
+            "[assignment-spatial-debug] parcel=%s use_spatial=%s assignments=%s parcels=%s lookup=%s total_pairs=%s clicked_pairs=%s radius=%s",
+             resolved_parcel_id,
+             body.use_spatial_compatibility,
+             len(body.plan_assignments or []),
+             len(body.plan_parcels or []),
+             len(parcel_feature_lookup),
+             len(neighbor_pairs),
+             len(clicked_pairs),
+             body.spatial_neighbor_radius_m,
+            ) 
+
+            spatial_context = explain_assignment_spatial_context(
+                parcel_id=resolved_parcel_id,
+                assignments=body.plan_assignments,
+                neighbor_pairs=neighbor_pairs,
+                parcel_feature_lookup=parcel_feature_lookup,
+                radius_m=body.spatial_neighbor_radius_m,
+            )
+
         explanation = explain_assignment(
             parcel_properties=body.parcel_properties,
             assigned_use=body.assigned_use,
             target_mix=body.target_mix,
+            spatial_context=spatial_context,
         )
         return {
-            "parcel_id": resolved_parcel_id,
-            **explanation,
-        }
+    "parcel_id": resolved_parcel_id,
+    **explanation,
+    "spatial_context": explanation.get("spatial_context", spatial_context),
+    "_debug_spatial_explain": {
+        "use_spatial_compatibility": body.use_spatial_compatibility,
+        "plan_assignments_count": len(body.plan_assignments or []),
+        "plan_parcels_count": len(body.plan_parcels or []),
+        "feature_lookup_count": len(parcel_feature_lookup) if body.plan_parcels else 0,
+        "total_neighbor_pairs": len(neighbor_pairs) if body.plan_parcels else 0,
+        "clicked_neighbor_pairs": len(clicked_pairs) if body.plan_parcels else 0,
+        "resolved_parcel_id": resolved_parcel_id,
+        "radius_m": body.spatial_neighbor_radius_m,
+    },
+}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:

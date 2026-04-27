@@ -1,0 +1,139 @@
+\chapter{Project Vision}
+
+This chapter defines the intended value, scope, stakeholders, and constraints of GeoVision. The project vision is written against the current uploaded repository and therefore includes the most recent features such as Workbench navigation, saved maps, assignment explanations, Redis caching, PostgreSQL migrations, and improved plan report export.
+
+\section{Problem Statement}
+
+Land-use planning requires planners to balance environmental risk, zoning compliance, development demand, spatial continuity, and policy goals. In many workflows these tasks are separated across multiple tools, which makes the process slower and less transparent. GeoVision provides a single planning workspace where parcel data, environmental indicators, zoning guidance, optimization alternatives, and explanations can be used together.
+
+\section{Product Vision}
+
+The vision of GeoVision is to act as a planning workbench for early-stage land-use analysis. The platform should help a planner answer questions such as:
+
+\begin{itemize}
+  \item Which parcels are loaded and which parcels are selected for analysis?
+  \item Which selected parcels contain risk flags or zoning constraints?
+  \item What land-use mix is being targeted?
+  \item What alternative land-use plans can be generated for the selected area?
+  \item Why was a given parcel assigned to a specific land use?
+  \item Which plans create high-risk built assignments or possible zoning conflicts?
+  \item Can the generated plan be saved, reopened, compared, and exported?
+\end{itemize}
+
+\section{Target Users}
+
+The main target users are shown in Table~\ref{tab:target-users}.
+
+\begin{table}[H]
+\centering
+\caption{Target users and needs}
+\label{tab:target-users}
+\begin{tabularx}{\textwidth}{L{3.2cm}Y}
+\toprule
+\textbf{User Group} & \textbf{Primary Need} \\
+\midrule
+Urban planners & Explore parcels, understand constraints, generate alternatives, and prepare reports. \\
+GIS analysts & Inspect parcel attributes, risk overlays, and spatial assignment outputs. \\
+Planning researchers & Evaluate AI-assisted workflows for zoning, suitability, and optimization. \\
+Supervisors and evaluators & Review a complete, demonstrable, and technically defensible FYP artifact. \\
+Development team & Maintain a modular codebase that can be extended after evaluation. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Primary Objectives}
+
+The primary objectives of the project are:
+
+\begin{enumerate}[label=PO\arabic*.]
+  \item implement secure user registration, login, JWT token handling, and protected dashboard access;
+  \item provide a Workbench page that summarizes loaded parcels, selections, environmental risk, planning readiness, generated plans, and next actions;
+  \item support interactive parcel maps through 2D Leaflet and 3D deck.gl views;
+  \item generate land-use alternatives through the spatial optimization backend;
+  \item explain generated assignments in a parcel-specific and risk-sensitive manner;
+  \item support parcel-aware zoning question answering through a RAG service;
+  \item allow generated plans to be saved in PostgreSQL and reopened from the Plan Gallery;
+  \item provide a planner PDF report with a captured map image, target-vs-actual mix, conflicts, high-risk built parcels, comparison table, warnings, and objective meanings;
+  \item stream planning assistance through a copilot workflow;
+  \item provide deployment and configuration through Docker Compose, environment variables, Alembic migrations, PostgreSQL, and Redis.
+\end{enumerate}
+
+\section{Scope}
+
+\subsection{In-Scope Capabilities}
+
+\begin{itemize}
+  \item public welcome, login, and registration screens;
+  \item protected dashboard shell with Workbench, Environmental Agent, Layers, Plan Gallery, Copilot, and Settings views;
+  \item parcel selection, loaded-feature registration, selected-feature state, and active-plan state through frontend context providers;
+  \item environmental map visualization using static GeoJSON assets;
+  \item spatial optimization through \apipath{/spatial/optimize};
+  \item assignment explanation through \apipath{/spatial/explain-assignment};
+  \item zoning chat through \apipath{/rag/zoning/ask};
+  \item copilot streaming through \apipath{/copilot/query};
+  \item risk counterfactuals through \apipath{/risk/counterfactual};
+  \item saved maps through \apipath{/saved-maps};
+  \item database migrations for users and saved maps;
+  \item optional Redis-backed cache and job-store behavior;
+  \item Dockerized frontend, backend, PostgreSQL, Redis, and migration services.
+\end{itemize}
+
+\subsection{Out-of-Scope Capabilities}
+
+The current project does not claim to provide:
+
+\begin{itemize}
+  \item legally binding zoning approval;
+  \item real-time municipal GIS ingestion from official data feeds;
+  \item production-grade multi-tenant project administration;
+  \item runtime model retraining from newly uploaded planning data;
+  \item official environmental clearance or professional planning certification;
+  \item collaborative editing between multiple simultaneous planners.
+\end{itemize}
+
+\section{Competitive Advantage}
+
+GeoVision's advantage is the integration of several planning activities into a single workflow. The system is not limited to map viewing or chatbot answering. It connects selection, risk context, zoning retrieval, optimization, explanation, saved outputs, and report export. This makes generated plans easier to inspect and defend.
+
+\section{Stakeholders}
+
+\begin{table}[H]
+\centering
+\caption{Stakeholders and high-level goals}
+\label{tab:stakeholders}
+\begin{tabularx}{\textwidth}{L{3.4cm}Y}
+\toprule
+\textbf{Stakeholder} & \textbf{Goal} \\
+\midrule
+Development team & Deliver a coherent full-stack system with correct documentation and manageable scope. \\
+Supervisor & Ensure the project has academic rigor, technical depth, and defensible implementation claims. \\
+Urban planner & Reduce effort in early-stage parcel screening and alternative plan comparison. \\
+GIS analyst & Validate map layers, parcel attributes, and generated spatial outputs. \\
+Institution & Evaluate a complete final year project with working software, report, and diagrams. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Constraints}
+
+\subsection{Technical Constraints}
+
+\begin{itemize}
+  \item The live map surfaces rely mainly on static GeoJSON files in frontend public assets.
+  \item The environmental model path uses available precomputed risk values and fallback logic rather than live model training.
+  \item The RAG path depends on a local persisted vector store and optional model-provider configuration.
+  \item Some backend endpoints are implemented but not equally prominent in the frontend.
+  \item Optimization must be capped for interactive use because parcel count, population size, generations, and adjacency inference can create heavy workloads.
+\end{itemize}
+
+\subsection{Resource Constraints}
+
+The project is an undergraduate FYP developed by a small team under time limits. Therefore, the implementation emphasizes working flows, clear boundaries, test coverage, and demonstrability rather than enterprise-level authorization, audit logs, or production GIS ingestion.
+
+\subsection{Regulatory Constraints}
+
+GeoVision is a decision-support system. Its outputs must be reviewed by qualified planners and domain experts. The system can highlight risks, conflicts, and alternatives, but it cannot replace legal zoning interpretation or formal approval processes.
+
+\section{Conclusion}
+
+The project vision is to provide a practical and explainable planning workbench. The next chapter converts this vision into functional and non-functional requirements.
