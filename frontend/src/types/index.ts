@@ -108,51 +108,6 @@ export interface ExplainSpatialAssignmentRequest {
   plan_parcels?: any[];
 }
 
-export interface NearbyParcelsRequest {
-  parcel_id: string;
-  radius_m: number;
-  limit?: number;
-}
-
-export interface NearbyParcelResult {
-  parcel_id: string;
-  distance_m: number;
-}
-
-export interface NearbyPlanningSummary {
-  average_risk: number;
-  high_risk_count: number;
-  dominant_zoning: string;
-  zoning_counts: Record<string, number>;
-  land_use_counts: {
-    residential: number;
-    commercial: number;
-    industrial: number;
-    green: number;
-    unknown: number;
-  };
-  hazard_counts: {
-    flood: number;
-    fault: number;
-    liquefaction: number;
-    steep_slope: number;
-    fire: number;
-    esa: number;
-    mscp: number;
-  };
-  insight: string;
-}
-
-export interface NearbyParcelsResponse {
-  center_parcel_id: string;
-  radius_m: number;
-  count: number;
-  parcel_ids: string[];
-  results: NearbyParcelResult[];
-  summary?: NearbyPlanningSummary | null;
-  source: 'redis_geo' | 'memory_fallback';
-}
-
 export interface LandUseZone {
   id: string;
   type: ZoneType;
