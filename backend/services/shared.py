@@ -12,11 +12,10 @@ _suitability_agent: Optional[SuitabilityAgent] = None
 
 
 def resolve_rag_persist_dir(backend_dir: Path) -> Path:
-    configured = get_settings().rag_persist_dir
-    if configured:
-        configured_path = Path(configured).expanduser()
-        return configured_path if configured_path.is_absolute() else (backend_dir / configured_path)
-    return backend_dir / "agent" / "zoning_agent" / "src" / "chroma_db"
+    settings = get_settings()
+    configured = settings.rag_persist_dir or settings.chroma_db_dir
+    configured_path = Path(configured).expanduser()
+    return configured_path if configured_path.is_absolute() else (backend_dir / configured_path)
 
 
 def get_suitability_agent() -> SuitabilityAgent:

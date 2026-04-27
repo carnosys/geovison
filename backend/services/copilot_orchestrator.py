@@ -80,25 +80,19 @@ def _keyword_route(query: str) -> List[str]:
 # ── CopilotOrchestrator ─────────────────────────────────────────────────────
 
 class CopilotOrchestrator:
-    """
-    Orchestrates agent calls for the Planner's Copilot.
-
-    Attributes
-    ----------
-    gemini_model : optional GenerativeModel for routing + synthesis
-    """
+    """Orchestrates agent calls for the Planner's Copilot."""
 
     def __init__(self):
-        self._gemini_model: Optional[Any] = None  # holds OpenAI client (name kept for minimal diff)
-        self._setup_gemini()
+        self._llm_client: Optional[Any] = None
+        self._setup_llm()
 
-    def _setup_gemini(self) -> None:
+    def _setup_llm(self) -> None:
         key = os.getenv("OPENAI_API_KEY", "")
         if not _OPENAI_AVAILABLE or not key:
             logger.info("CopilotOrchestrator: OpenAI unavailable, using keyword routing.")
             return
         try:
-            self._gemini_model = _OpenAI(api_key=key)
+            self._llm_client = _OpenAI(api_key=key)
             logger.info("CopilotOrchestrator: OpenAI configured (model=%s).", _OPENAI_MODEL)
         except Exception as exc:
             logger.warning("CopilotOrchestrator: OpenAI init failed: %s", exc)
@@ -188,7 +182,7 @@ class CopilotOrchestrator:
     async def _plan_tools(self, query: str, parcel_ids: List[str]) -> List[str]:
         if not parcel_ids:
             return []
-        if self._gemini_model is not None:
+        if self._llm_client is not None:
             try:
                 return await self._gemini_route(query)
             except Exception as exc:
@@ -196,7 +190,7 @@ class CopilotOrchestrator:
         return _keyword_route(query)
 
     async def _gemini_route(self, query: str) -> List[str]:
-        response = self._gemini_model.chat.completions.create(
+        response = self._llm_client.chat.completions.create(
             model=_OPENAI_MODEL,
             messages=[
                 {
@@ -458,7 +452,7 @@ class CopilotOrchestrator:
         results: Dict[str, Any],
         parcel_ids: List[str],
     ) -> AsyncGenerator[str, None]:
-        if self._gemini_model is None:
+        if self._llm_client is None:
             return
 
         context = self._build_context(results, parcel_ids)
@@ -475,7 +469,7 @@ class CopilotOrchestrator:
         )
 
         try:
-            stream = self._gemini_model.chat.completions.create(
+            stream = self._llm_client.chat.completions.create(
                 model=_OPENAI_MODEL,
                 messages=[
                     {

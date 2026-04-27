@@ -9,25 +9,7 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-def resolve_path(base_dir: Path, candidate) -> Path:
-    path = Path(candidate)
-    return path if path.is_absolute() else base_dir / path
-
-
-def load_layer(path: Path, name: str, target_crs) -> gpd.GeoDataFrame:
-    if not path.exists():
-        logger.warning("%s not found at %s; returning empty layer", name, path)
-        return gpd.GeoDataFrame(geometry=[], crs=target_crs)
-
-    logger.info("Loading %s from %s", name, path)
-    gdf = gpd.read_file(path)
-
-    if gdf.crs is None:
-        raise ValueError(f"{name} has no CRS defined.")
-    elif gdf.crs != target_crs:
-        gdf = gdf.to_crs(target_crs)
-
-    return gdf
+from utils.helpers import resolve_path, load_layer
 
 
 def assign_zoning(

@@ -1,6 +1,0 @@
-four agents:
-
-env agents
-spatial agent
-rag agent
-copilot agent

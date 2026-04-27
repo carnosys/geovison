@@ -5,11 +5,11 @@ Manages job lifecycle and coordinates multi-stage execution.
 """
 import asyncio
 import logging
-import os
 import uuid
 from typing import List
 
 from services.job_store import get_job_store
+from utils.helpers import env_int
 from services.orchestrator_steps import (
     run_environment_stage,
     run_zoning_stage,
@@ -31,29 +31,19 @@ class OrchestratorService:
     def __init__(self):
         """Initialize orchestrator service."""
         self.job_store = get_job_store()
-        self._max_concurrent_jobs = self._env_int(
+        self._max_concurrent_jobs = env_int(
             "ORCHESTRATOR_MAX_CONCURRENT_JOBS",
             default=4,
             minimum=1,
         )
         self._job_semaphore = asyncio.Semaphore(self._max_concurrent_jobs)
-        self._stage_timeout_seconds = self._env_int(
+        self._stage_timeout_seconds = env_int(
             "ORCHESTRATOR_STAGE_TIMEOUT_SECONDS",
             default=300,
             minimum=10,
         )
         self._active_tasks: set[asyncio.Task] = set()
 
-    @staticmethod
-    def _env_int(name: str, default: int, minimum: int) -> int:
-        raw_value = os.getenv(name)
-        if raw_value is None:
-            return max(default, minimum)
-        try:
-            return max(int(raw_value), minimum)
-        except (TypeError, ValueError):
-            return max(default, minimum)
-    
     async def create_job(self, parcel_ids: List[str], enable_spatial: bool = False) -> str:
         """
         Create a new orchestration job and start background execution.

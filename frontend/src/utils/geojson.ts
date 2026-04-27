@@ -88,8 +88,6 @@ export async function loadGeoJSON(file: File): Promise<LandUseZone[]> {
   const geojson = JSON.parse(text) as GeoJSONExport;
 
   // TODO: Convert GeoJSON features to zones
-  console.log('Loading GeoJSON:', geojson);
-  
   return [];
 }
 

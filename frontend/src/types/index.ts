@@ -9,7 +9,9 @@ export type ViewType =
   | 'layers'
   | 'plans'
   | 'copilot'
-  | 'settings';
+  | 'settings'
+  | 'agents'
+  | 'constraints';
 
 // Copilot types
 export interface CopilotSSEEvent {

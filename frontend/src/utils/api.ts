@@ -219,7 +219,7 @@ class ApiClient {
     session_id?: string | null;
   }): Promise<{ answer: string; session_id?: string; citations?: any[] } | any> {
     // Endpoint name is a placeholder; update when backend is ready
-    return this.request('/rag/zoning/ask', {
+    return this.request('/api/rag/zoning/ask', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -258,7 +258,7 @@ class ApiClient {
     // D2: Call the actual backend endpoint
     // Backend expects: { "parcels": geojson.features }
     // Backend returns: GeoJSON FeatureCollection with scores in properties
-    return this.request<ParcelGeoJSONExport>('/predict_suitability', {
+    return this.request<ParcelGeoJSONExport>('/api/predict_suitability', {
       method: 'POST',
       body: JSON.stringify({ parcels: geojson.features }),
     });
@@ -270,7 +270,7 @@ class ApiClient {
   async optimizeSpatialPlans(
     payload: SpatialOptimizeRequest
   ): Promise<SpatialOptimizationResponse> {
-    return this.request<SpatialOptimizationResponse>('/spatial/optimize', {
+    return this.request<SpatialOptimizationResponse>('/api/spatial/optimize', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -279,14 +279,14 @@ class ApiClient {
   async explainSpatialAssignment(
     payload: ExplainSpatialAssignmentRequest
   ): Promise<SpatialAssignmentExplanation> {
-    return this.request<SpatialAssignmentExplanation>('/spatial/explain-assignment', {
+    return this.request<SpatialAssignmentExplanation>('/api/spatial/explain-assignment', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   }
 
   async saveGeneratedMap(payload: SavedMapCreatePayload): Promise<SavedMapResponse> {
-    return this.request<SavedMapResponse>('/saved-maps', {
+    return this.request<SavedMapResponse>('/api/saved-maps', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -301,7 +301,7 @@ class ApiClient {
       query.set('offset', String(params.offset));
     }
     const suffix = query.toString().length > 0 ? `?${query.toString()}` : '';
-    return this.request<SavedMapListResponse>(`/saved-maps${suffix}`);
+    return this.request<SavedMapListResponse>(`/api/saved-maps${suffix}`);
   }
 
   async getSavedMap(savedMapId: number): Promise<SavedMapResponse> {
@@ -339,7 +339,7 @@ class ApiClient {
     let lastError: Error | null = null;
 
     for (const base of candidates) {
-      const url = `${base}/copilot/query`;
+      const url = `${base}/api/copilot/query`;
       try {
         const response = await fetch(url, {
           method: 'POST',
@@ -376,7 +376,7 @@ class ApiClient {
     delta: number;
     applied_changes: Record<string, { from: number; to: number }>;
   }> {
-    return this.request('/risk/counterfactual', {
+    return this.request('/api/risk/counterfactual', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

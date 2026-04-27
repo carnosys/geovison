@@ -59,7 +59,7 @@ from agent.spatial_agent.spatial.objectives import (
 )
 from agent.spatial_agent.spatial.optimizer import SpatialOptimizer
 from agent.zoning_agent.rag_service import ChatSessionStore, RagService
-from agent.zoning_agent.zoning_lookup import ZONING_PARAMS
+from agent.zoning_agent.zoning_lookup import get_zoning_params
 from config import get_settings
 from routers.auth import router as auth_router
 from routers.orchestrator import router as orchestrator_router
@@ -74,6 +74,7 @@ from services.spatial_cache import (
 from services.shared import get_suitability_agent, resolve_rag_persist_dir
 from utils.features import FEATURE_SCHEMA, attach_features
 from utils.geojson_output import build_output_geojson
+from utils.helpers import env_int
 
 
 @asynccontextmanager
@@ -121,8 +122,7 @@ app.include_router(orchestrator_router)
 
 # Mount authentication routes (register/login/logout).
 app.include_router(auth_router)
-app.include_router(saved_maps_router)
-app.include_router(saved_maps_router, prefix="/api", include_in_schema=False)
+app.include_router(saved_maps_router, prefix="/api")
 
 _rag: Optional[RagService] = None
 _rag_unavailable_reason: Optional[str] = None
@@ -136,17 +136,6 @@ logging.basicConfig(
 )
 
 
-def _env_int(name: str, default: int, minimum: int) -> int:
-    raw_value = os.getenv(name)
-    if raw_value is None:
-        return max(default, minimum)
-    try:
-        return max(int(raw_value), minimum)
-    except (TypeError, ValueError):
-        logging.warning("Invalid integer for %s=%r; using default %s", name, raw_value, default)
-        return max(default, minimum)
-
-
 def _get_redis_store_cached():
     global _redis_store
     if _redis_store is None:
@@ -155,8 +144,8 @@ def _get_redis_store_cached():
 
 
 _chat_sessions = ChatSessionStore(
-    max_sessions=_env_int("RAG_MAX_SESSIONS", default=5000, minimum=100),
-    ttl_seconds=_env_int("RAG_SESSION_TTL_SECONDS", default=86400, minimum=300),
+    max_sessions=env_int("RAG_MAX_SESSIONS", default=5000, minimum=100),
+    ttl_seconds=env_int("RAG_SESSION_TTL_SECONDS", default=86400, minimum=300),
 )
 _api_key = settings.geovision_api_key
 
@@ -562,15 +551,13 @@ class ExplainAssignmentRequest(BaseModel):
     target_mix: Dict[str, float] = Field(default_factory=dict)
 
 
-@app.get("/health", tags=["system"])
-@app.get("/api/health", tags=["system"], include_in_schema=False)
+@app.get("/api/health", tags=["system"])
 def health_check() -> dict:
     """Simple health check endpoint."""
     return {"status": "ok"}
 
 
-@app.post("/predict_suitability", tags=["suitability"])
-@app.post("/api/predict_suitability", tags=["suitability"], include_in_schema=False)
+@app.post("/api/predict_suitability", tags=["suitability"])
 @limiter.limit("60/minute")
 def predict_suitability(request: Request, body: ParcelRequest) -> dict:
     """
@@ -726,7 +713,7 @@ def _enrich_parcel_ctx_from_lookup(parcel_ctx: Optional[Dict[str, Any]]) -> Opti
     if not parcel_ctx:
         return parcel_ctx
     zoning_code = parcel_ctx.get("ZONING_CODE", "")
-    params = ZONING_PARAMS.get(zoning_code)
+    params = get_zoning_params(zoning_code)
     if not params:
         return parcel_ctx
     enriched = dict(parcel_ctx)
@@ -792,8 +779,7 @@ def _init_rag() -> None:
         logging.warning("RAG ingestion skipped: %s", exc)
 
 
-@app.post("/rag/zoning/ask", tags=["rag", "zoning"])
-@app.post("/api/rag/zoning/ask", tags=["rag", "zoning"], include_in_schema=False)
+@app.post("/api/rag/zoning/ask", tags=["rag", "zoning"])
 @limiter.limit("20/minute")
 def zoning_rag_ask(request: Request, req: ZoningRagRequest) -> Dict[str, Any]:
     """
@@ -861,8 +847,7 @@ def zoning_rag_ask(request: Request, req: ZoningRagRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=500, detail="Internal server error while processing RAG request.")
 
 
-@app.post("/spatial/generate", tags=["spatial"])
-@app.post("/api/spatial/generate", tags=["spatial"], include_in_schema=False)
+@app.post("/api/spatial/generate", tags=["spatial"])
 def spatial_generate(request: SpatialGenerateRequest) -> Dict[str, Any]:
     """
     Generate spatial data based on input parcels.
@@ -904,8 +889,7 @@ def spatial_generate(request: SpatialGenerateRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=500, detail="Internal server error while generating spatial output.")
 
 
-@app.post("/spatial/optimize", tags=["spatial"])
-@app.post("/api/spatial/optimize", tags=["spatial"], include_in_schema=False)
+@app.post("/api/spatial/optimize", tags=["spatial"])
 @limiter.limit("10/minute")
 def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str, Any]:
     """
@@ -1228,8 +1212,7 @@ def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str
         raise HTTPException(status_code=500, detail="Internal server error while optimizing spatial plans.")
 
 
-@app.post("/spatial/explain-assignment", tags=["spatial"])
-@app.post("/api/spatial/explain-assignment", tags=["spatial"], include_in_schema=False)
+@app.post("/api/spatial/explain-assignment", tags=["spatial"])
 def spatial_explain_assignment(body: ExplainAssignmentRequest) -> Dict[str, Any]:
     try:
         resolved_parcel_id = body.parcel_id
@@ -1300,7 +1283,6 @@ class CounterfactualRequest(BaseModel):
 
 
 @app.post("/api/copilot/query")
-@app.post("/copilot/query")
 async def copilot_query(request: Request, body: CopilotQueryRequest) -> StreamingResponse:
     """
     Stream Planner's Copilot response as Server-Sent Events.
@@ -1330,7 +1312,6 @@ async def copilot_query(request: Request, body: CopilotQueryRequest) -> Streamin
 
 
 @app.post("/api/risk/counterfactual")
-@app.post("/risk/counterfactual")
 async def risk_counterfactual(request: Request, body: CounterfactualRequest):
     """
     Compute what-if risk score by toggling hazard flags.

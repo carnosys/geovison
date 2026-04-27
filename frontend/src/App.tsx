@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Users, Shield } from 'lucide-react';
 import { MainLayout } from './layouts/MainLayout/MainLayout';
 import { HomePage } from './pages/HomePage/HomePage';
 import { WorkbenchPage } from './pages/WorkbenchPage/WorkbenchPage';
 import { LayersPage } from './pages/LayersPage/LayersPage';
 import { PlanGalleryPage } from './pages/PlanGalleryPage/PlanGalleryPage';
+import { PlaceholderPage } from './pages/PlaceholderPage/PlaceholderPage';
 import { SettingsPage } from './pages/SettingsPage/SettingsPage';
 import { WelcomePage } from './pages/WelcomePage';
 import { LoginPage } from './pages/LoginPage/LoginPage';

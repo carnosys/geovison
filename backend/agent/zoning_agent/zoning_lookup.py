@@ -4,8 +4,19 @@ Maps San Diego zoning codes to max height, FAR, lot size, etc.
 Source: San Diego Municipal Code Title 13 (Land Use Code)
 https://docs.sandiego.gov/municode/MuniCodeChapter13/Ch13Art02Division04.pdf
 
-NOTE: This is a starter set. Expand with actual values from zoning documents.
+NOTE: This is a starter set — only 6 codes are defined. Add more from zoning documents.
 """
+import logging as _logging
+
+
+def get_zoning_params(code: str) -> dict | None:
+    """Look up zoning parameters by code, logging a warning on miss."""
+    params = ZONING_PARAMS.get(code)
+    if params is None:
+        _logging.getLogger(__name__).warning(
+            "Zoning code %r not found in lookup table; returning None", code
+        )
+    return params
 
 ZONING_PARAMS = {
     # Residential Single Family

@@ -65,6 +65,7 @@ class Settings:
     rag_persist_dir: str | None
     rag_ingest_on_startup: bool
     spatial_optimize_cache_ttl_seconds: int
+    chroma_db_dir: str
 
 
 @lru_cache(maxsize=1)
@@ -135,6 +136,9 @@ def get_settings() -> Settings:
             default=900,
             minimum=0,
         ),
+        chroma_db_dir=str(
+            os.getenv("CHROMA_DB_DIR", "agent/zoning_agent/src/chroma_db")
+        ).strip() or "agent/zoning_agent/src/chroma_db",
     )
 
 
