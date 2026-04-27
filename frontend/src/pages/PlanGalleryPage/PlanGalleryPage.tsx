@@ -1737,7 +1737,7 @@ export function PlanGalleryPage({
                       <strong>{assignmentExplanation.risk_level}</strong>
                     </div>
                     <div>
-                      <span>Assigned score</span>
+                      <span>Assigned Suitability</span>
                       <strong>
                         {formatPercentScore(assignmentExplanation.scores.assigned_use_score)}
                       </strong>

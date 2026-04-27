@@ -40,6 +40,24 @@ def _normalize_risk(value: Any) -> Optional[float]:
         return parsed / 100.0
     return None
 
+def _risk_to_suitability_scores(risk_norm: float) -> Dict[str, float]:
+    """
+    Derive land-use suitability from normalized environmental risk.
+
+    This mirrors SuitabilityAgent.predict():
+    residential = max(0.0, 0.8 - risk)
+    commercial  = max(0.0, 0.7 - risk * 0.8)
+    industrial  = max(0.0, 0.6 - risk * 0.5)
+    green       = min(1.0, 0.2 + risk)
+    """
+    risk = min(max(float(risk_norm), 0.0), 1.0)
+
+    return {
+        "residential": max(0.0, 0.8 - risk),
+        "commercial": max(0.0, 0.7 - risk * 0.8),
+        "industrial": max(0.0, 0.6 - risk * 0.5),
+        "green": min(1.0, 0.2 + risk),
+    }
 
 def _score_label(score: Optional[float]) -> str:
     if score is None:
@@ -63,8 +81,63 @@ def _risk_label(risk: Optional[float]) -> str:
 
 def _get_suitability_scores(parcel_properties: Mapping[str, Any]) -> Dict[str, float]:
     scores: Dict[str, float] = {}
-    for label in LAND_USE_LABELS:
-        scores[label] = _normalize_risk(parcel_properties.get(label)) or 0.0
+
+    field_candidates = {
+        "residential": [
+            "residential",
+            "suitability_residential",
+            "residential_suitability",
+            "score_residential",
+            "residential_score",
+        ],
+        "commercial": [
+            "commercial",
+            "suitability_commercial",
+            "commercial_suitability",
+            "score_commercial",
+            "commercial_score",
+        ],
+        "industrial": [
+            "industrial",
+            "suitability_industrial",
+            "industrial_suitability",
+            "score_industrial",
+            "industrial_score",
+        ],
+        "green": [
+            "green",
+            "suitability_green",
+            "green_suitability",
+            "score_green",
+            "green_score",
+        ],
+    }
+
+    found_explicit_score = False
+
+    for label, candidate_keys in field_candidates.items():
+        score = None
+
+        for key in candidate_keys:
+            score = _normalize_risk(parcel_properties.get(key))
+            if score is not None:
+                found_explicit_score = True
+                break
+
+        scores[label] = score if score is not None else 0.0
+
+    if found_explicit_score:
+        return scores
+
+    risk = _normalize_risk(parcel_properties.get("environmental_risk"))
+    if risk is None:
+        risk = _normalize_risk(parcel_properties.get("xgb_risk_score"))
+    if risk is None:
+        risk = _normalize_risk(parcel_properties.get("rule_risk_score"))
+
+    if risk is not None:
+        return _risk_to_suitability_scores(risk)
+
     return scores
 
 
@@ -72,7 +145,12 @@ def _get_risk(parcel_properties: Mapping[str, Any]) -> Optional[float]:
     risk = _normalize_risk(parcel_properties.get("environmental_risk"))
     if risk is not None:
         return risk
-    return _normalize_risk(parcel_properties.get("xgb_risk_score"))
+
+    risk = _normalize_risk(parcel_properties.get("xgb_risk_score"))
+    if risk is not None:
+        return risk
+
+    return _normalize_risk(parcel_properties.get("rule_risk_score"))
 
 
 def _normalize_target_mix_safe(target_mix: Mapping[str, Any] | None) -> Dict[str, float]:

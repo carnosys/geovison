@@ -9,6 +9,7 @@ from .objectives import (
     fragmentation_penalty,
     make_green_area_deviation,
     make_land_use_balance_penalty,
+    mean_suitability_loss,
     zoning_violation_penalty,
 )
 from .types import (
@@ -43,7 +44,9 @@ __all__ = [
     "zoning_violation_penalty",
     "fragmentation_penalty",
     "make_land_use_balance_penalty",
+    "mean_suitability_loss",
 ]
+
 
 _GEO_EXPORTS = {
     "build_parcels_from_geojson",
