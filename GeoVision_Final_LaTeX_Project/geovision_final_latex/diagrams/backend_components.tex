@@ -1,0 +1,33 @@
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.95cm and 1.2cm,
+  layer/.style={rectangle, rounded corners=3pt, draw=GeoBlue, fill=GeoBlue!8, thick, align=center, text width=4.0cm, minimum height=0.95cm},
+  module/.style={rectangle, rounded corners=3pt, draw=GeoGreen!80!black, fill=GeoGreen!10, thick, align=center, text width=3.6cm, minimum height=0.85cm},
+  arrow/.style={-Latex, thick, draw=GeoGray}
+]
+\node[layer] (app) {FastAPI app\\main.py};
+\node[layer, below=of app, xshift=-4.8cm] (middleware) {Middleware\\CORS, API key guard, logging, validation};
+\node[layer, below=of app] (routers) {Routers\\auth, saved maps, orchestrator};
+\node[layer, below=of app, xshift=4.8cm] (direct) {Direct endpoints\\suitability, RAG, spatial, copilot, risk};
+
+\node[module, below=of routers, xshift=-5.5cm] (services) {Services\\auth, saved maps, risk, copilot, cache};
+\node[module, right=of services] (agents) {Agents\\environment, zoning, spatial, orchestrator};
+\node[module, right=of agents] (schemas) {Schemas and models\\Pydantic + SQLAlchemy};
+\node[module, below=of agents] (data) {Data layer\\PostgreSQL, Redis, Chroma, GeoJSON};
+
+\draw[arrow] (app) -- (middleware);
+\draw[arrow] (app) -- (routers);
+\draw[arrow] (app) -- (direct);
+\draw[arrow] (routers) -- (services);
+\draw[arrow] (direct) -- (services);
+\draw[arrow] (direct) -- (agents);
+\draw[arrow] (services) -- (schemas);
+\draw[arrow] (services) -- (data);
+\draw[arrow] (agents) -- (data);
+\draw[arrow] (schemas) -- (data);
+\end{tikzpicture}}
+\caption{Backend component boundaries}
+\label{fig:backend-components}
+\end{figure}

@@ -1,0 +1,76 @@
+\chapter{Introduction}
+
+GeoVision is an AI-powered GIS decision-support platform for intelligent land-use planning and environmental risk assessment. The system combines a browser-based planning dashboard with backend services for environmental suitability scoring, zoning Retrieval-Augmented Generation (RAG), spatial optimization, assignment explanation, saved plan persistence, counterfactual risk analysis, and streamed planner assistance.
+
+The current implementation is a full-stack web system rather than only a conceptual agent prototype. The frontend is built with React, TypeScript, Vite, Leaflet, and deck.gl. The backend is built with FastAPI and Python service modules. PostgreSQL is used for durable application data such as users and saved maps, Redis is available for cache-backed optimization and job state, and Docker Compose provides a reproducible local deployment environment.
+
+\section{Purpose of the Investigation}
+
+The purpose of this project is to investigate whether a practical planning assistant can improve early-stage land-use analysis by unifying four activities that are usually handled separately:
+
+\begin{enumerate}[label=\arabic*.]
+  \item parcel exploration and selection on an interactive map;
+  \item environmental risk and suitability interpretation;
+  \item zoning and regulatory question answering with document-grounded retrieval;
+  \item generation, explanation, comparison, saving, and reporting of alternative land-use plans.
+\end{enumerate}
+
+The project is therefore both a software engineering artifact and a planning workflow experiment. Its value is measured not only by individual algorithms, but also by how clearly these capabilities are composed into a planner-facing user journey.
+
+\section{Problem Being Investigated}
+
+Urban planning teams frequently work across disconnected tools. A planner may inspect parcels in one GIS interface, read zoning regulations in a separate document, maintain scenario assumptions in a spreadsheet, and manually prepare planning reports. This fragmentation creates several problems:
+
+\begin{itemize}
+  \item parcel analysis becomes slow because maps, constraints, and scenario alternatives are not kept in one workflow;
+  \item zoning interpretation is difficult when rules are stored in long regulatory documents;
+  \item optimization results are hard to trust unless they can be inspected parcel-by-parcel;
+  \item conventional workflows often lack a transparent bridge between environmental risk, zoning context, and recommended land-use assignments;
+  \item planning alternatives are frequently not saved in a structured way for later comparison or revision.
+\end{itemize}
+
+GeoVision addresses these issues by keeping the planner inside a single protected dashboard. The user can select parcels, inspect risk and constraints, generate alternative plans, review explanations, save generated maps, reopen saved planning runs, and export planner-ready reports.
+
+\section{Background and Context}
+
+The project uses web technologies because planning analysis benefits from interactive visualization and low-friction access. React supports a modular interface, Vite provides a fast frontend development workflow, and Leaflet and deck.gl provide complementary 2D and 3D map views. FastAPI supports strongly typed request models, modular routing, and streaming responses. PostgreSQL and Redis improve the operational model compared with a purely local prototype.
+
+The current codebase separates the live frontend workflows from backend-only capabilities. The main live user flows include authentication, Workbench navigation, parcel selection, spatial optimization, zoning chat, plan gallery review, saved map management, assignment explanation, PDF export, and planner settings. The backend also retains additional endpoints for direct suitability prediction, spatial geometry generation, and asynchronous orchestration jobs. These are documented as implemented backend capabilities, even when they are not the main UI path.
+
+\section{General Approach}
+
+The project approach is integration-first. Instead of building isolated agents that require manual coordination, GeoVision wraps the agents and services in clear user workflows:
+
+\begin{itemize}
+  \item a protected application shell controls access and dashboard navigation;
+  \item the Workbench provides a command-center overview of planning readiness;
+  \item the Environmental Agent page supports parcel selection, scenario presets, target mix controls, optimization, and map overlays;
+  \item the Layers page connects active parcel context to a zoning RAG chat panel;
+  \item the Plan Gallery compares alternatives, opens saved maps, explains parcel assignments, and exports PDF reports;
+  \item the Copilot page streams planner assistance as staged tool execution instead of hiding all reasoning behind a single response.
+\end{itemize}
+
+This approach makes the system more defensible because each claim in the thesis corresponds to a route, page, service, model, or test in the uploaded repository.
+
+\section{Criteria for Success}
+
+The project is considered successful if the implementation satisfies the following criteria:
+
+\begin{enumerate}[label=CS\arabic*.]
+  \item Users can register, log in, restore a session, and access protected dashboard views.
+  \item Parcel data can be viewed and selected through interactive map components.
+  \item Selected parcels can be sent to the spatial optimizer with configurable target mix and scenario controls.
+  \item The backend can return multiple candidate land-use plans with objective metadata and warnings.
+  \item Generated plans can be compared, explained, saved to the database, reopened, and exported as a planner-ready PDF.
+  \item A selected parcel can be used as context for zoning RAG questions.
+  \item The copilot can stream staged planning responses to the frontend.
+  \item The documentation accurately distinguishes between live user-facing flows and backend-only extension points.
+\end{enumerate}
+
+\section{Report Organization}
+
+Chapter 2 reviews the literature and technologies behind the project. Chapter 3 defines the project vision, scope, stakeholders, and constraints. Chapter 4 presents the software requirements specification. Chapter 5 records the iteration plan and project management view. Chapter 6 explains the system design using editable diagrams. Chapter 7 describes the implementation. Chapter 8 presents validation and testing. Chapter 9 covers deployment and configuration. Chapter 10 explains limitations and future enhancements. The final chapter concludes the thesis, and the appendix provides supporting endpoint and environment-variable inventories.
+
+\section{Conclusion}
+
+GeoVision investigates how AI-assisted planning can be made usable through a coherent full-stack product. The central claim of the project is that environmental risk, zoning intelligence, optimization, explainability, and report generation become more valuable when they are connected to the same parcel selection and planning workspace.

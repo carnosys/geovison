@@ -21,7 +21,7 @@ PARCEL_ID_CANDIDATES = (
     "OBJECTID",
 )
 
-SPATIAL_OPTIMIZE_CACHE_VERSION = "v1"
+SPATIAL_OPTIMIZE_CACHE_VERSION = "v2"
 
 
 def get_spatial_optimize_cache_ttl_seconds() -> int:
@@ -93,6 +93,9 @@ def build_spatial_optimize_cache_key(
     include_adjacency: bool,
     adjacency_predicate: str,
     target_mix: Dict[str, float],
+    use_spatial_compatibility: bool = False,
+    spatial_neighbor_radius_m: float | None = None,
+    spatial_compatibility_weight: float | None = None,
 ) -> str:
     payload = {
         "version": SPATIAL_OPTIMIZE_CACHE_VERSION,
@@ -104,6 +107,17 @@ def build_spatial_optimize_cache_key(
             "include_adjacency": bool(include_adjacency),
             "adjacency_predicate": str(adjacency_predicate),
             "target_mix": dict(sorted(target_mix.items())),
+            "use_spatial_compatibility": bool(use_spatial_compatibility),
+            "spatial_neighbor_radius_m": (
+                float(spatial_neighbor_radius_m)
+                if use_spatial_compatibility and spatial_neighbor_radius_m is not None
+                else None
+            ),
+            "spatial_compatibility_weight": (
+                float(spatial_compatibility_weight)
+                if use_spatial_compatibility and spatial_compatibility_weight is not None
+                else None
+            ),
         },
     }
     digest = hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()

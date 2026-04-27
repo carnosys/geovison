@@ -222,3 +222,65 @@ class TestAssignmentExplainerRoute(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_spatial_explain_assignment_includes_neighbour_context_when_supplied(self) -> None:
+        def feature(parcel_id: str, lon: float, lat: float, risk: float) -> dict:
+            delta = 0.0001
+            return {
+                "type": "Feature",
+                "id": parcel_id,
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [
+                        [
+                            [lon - delta, lat - delta],
+                            [lon + delta, lat - delta],
+                            [lon + delta, lat + delta],
+                            [lon - delta, lat + delta],
+                            [lon - delta, lat - delta],
+                        ]
+                    ],
+                },
+                "properties": {
+                    "APN": parcel_id,
+                    "centroid": {"x": lon, "y": lat},
+                    "environmental_risk": risk,
+                    "residential": 0.8 if parcel_id == "parcel-2" else 0.2,
+                    "commercial": 0.2,
+                    "industrial": 0.7 if parcel_id == "parcel-1" else 0.1,
+                    "green": 0.2,
+                },
+            }
+
+        payload = spatial_explain_assignment(
+            ExplainAssignmentRequest(
+                parcel_id="parcel-1",
+                assigned_use=cast(str, "industrial"),
+                target_mix={"industrial": 0.2, "residential": 0.8},
+                parcel_properties={
+                    "APN": "parcel-1",
+                    "residential": 0.2,
+                    "commercial": 0.2,
+                    "industrial": 0.7,
+                    "green": 0.2,
+                    "environmental_risk": 0.2,
+                },
+                use_spatial_compatibility=True,
+                spatial_neighbor_radius_m=250,
+                plan_assignments=[
+                    {"parcel_id": "parcel-1", "use_label": "industrial"},
+                    {"parcel_id": "parcel-2", "use_label": "residential"},
+                ],
+                plan_parcels=[
+                    feature("parcel-1", -117.0, 32.0, 0.2),
+                    feature("parcel-2", -117.0005, 32.0, 0.2),
+                ],
+            )
+        )
+
+        self.assertIsNotNone(payload["spatial_context"])
+        self.assertEqual(payload["spatial_context"]["neighbor_pairs_evaluated"], 1)
+        self.assertEqual(payload["spatial_context"]["industrial_residential_conflicts"], 1)
+        joined_warnings = " ".join(payload["warnings"]).lower()
+        self.assertIn("industrial-residential proximity", joined_warnings)
+

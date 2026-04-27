@@ -1,0 +1,49 @@
+\chapter{Review of Literature}
+
+This chapter reviews the technical and research areas that support GeoVision: AI-assisted GIS, environmental risk assessment, RAG, web GIS, multi-objective optimization, persistence, caching, and deployment. The review focuses on concepts that directly influenced the implemented project.
+
+\section{AI-Assisted GIS and Planning Decision Support}
+
+GIS is central to land-use planning because parcels, hazards, zoning districts, and development constraints are spatial by nature. Traditional GIS tools are powerful but often require expert operation and manual cross-referencing. AI-assisted GIS attempts to reduce this friction by adding prediction, retrieval, explanation, and optimization layers on top of spatial data.
+
+GeoVision follows this direction by using the parcel as the primary unit of analysis. A parcel is not just a polygon; it carries attributes such as APN, zoning code, jurisdiction, environmental flags, risk scores, and suitability values. The system therefore treats GIS data as both a map layer and an input to intelligent services.
+
+\section{Environmental Risk Assessment and Suitability Scoring}
+
+Environmental planning often requires early screening of flood exposure, steep slopes, fault zones, liquefaction, fire hazard, sensitive habitat, and similar constraints. Machine learning can assist this process when historical or precomputed indicators are available. XGBoost is widely used for structured-data prediction because it performs well on tabular data and can represent non-linear feature interactions \cite{xgboost2016}.
+
+In GeoVision, environmental suitability is implemented pragmatically. The backend environment agent prefers existing risk indicators such as XGBoost risk scores where available, then falls back to rule-based or feature-based logic when no direct score exists. This design is appropriate for an academic planning prototype because it preserves a working path even when external data is incomplete.
+
+\section{Retrieval-Augmented Generation for Zoning Questions}
+
+Zoning regulations are text-heavy and difficult to query manually. Retrieval-Augmented Generation combines search over a document collection with language-model response generation. Instead of asking a model to answer from memory, the system retrieves relevant chunks and uses those chunks as grounding context \cite{rag2020}.
+
+GeoVision applies this idea to zoning questions. The zoning service builds a query from the user question and parcel context, optionally filters by jurisdiction or zoning category, retrieves relevant document chunks, and returns an answer with citations or a clear fallback response. The important implementation property is session memory: once a parcel is selected, follow-up questions can reuse the stored APN and parcel context.
+
+\section{Web-Based GIS Interfaces}
+
+The frontend uses web technologies because urban planning review benefits from browser-based demonstration, deployment, and collaboration. React supports component-based interface design \cite{react}. Leaflet is used for conventional 2D GIS interaction \cite{leaflet}, while deck.gl supports richer GPU-accelerated and 3D-style map rendering \cite{deckgl}. GeoJSON is used because it is a standard web-friendly format for geographic features \cite{geojson2016}.
+
+The current frontend uses static GeoJSON files for the main parcel map surfaces. This makes demos predictable and avoids requiring a live GIS ingestion pipeline. The backend still exposes endpoints for suitability prediction and geometry generation, but the primary UI depends on loaded map assets and selected parcel state.
+
+\section{Multi-Objective Land-Use Optimization}
+
+Land-use planning is a multi-objective problem. A plan may need to reduce environmental risk, satisfy target land-use mix, respect zoning constraints, maintain spatial continuity, and still provide enough development capacity. These objectives can conflict. For example, maximizing growth may increase exposure to high-risk parcels, while maximizing conservation may reduce housing allocation.
+
+NSGA-II is a classic evolutionary algorithm for multi-objective optimization \cite{debnsgaii2002}. It maintains a population of candidate solutions, ranks them using non-dominated sorting, and preserves diversity with crowding distance. GeoVision uses this idea to generate multiple alternative assignments rather than one final answer. The output plans can then be inspected in the Plan Gallery.
+
+\section{Persistence, Caching, and Operational Reliability}
+
+A planning platform is more useful when outputs can be saved, reopened, and compared later. GeoVision uses PostgreSQL for durable records such as users and saved maps \cite{postgresql}. Alembic migrations are used to evolve the database schema \cite{sqlalchemy}. Redis is available for optimization caching and job-state storage \cite{redis}. These choices make the project closer to a deployable web application than a one-time notebook or script.
+
+\section{Containerized Deployment}
+
+The repository includes a Docker Compose deployment with frontend, backend, PostgreSQL, Redis, and migration services. This is consistent with modern full-stack deployment practice, where each service has a clear responsibility and can be configured through environment variables \cite{docker}. The deployment also helps evaluators run the system with fewer manual setup steps.
+
+\section{Research Gap and Project Contribution}
+
+Existing literature and tools address individual pieces of the problem: GIS visualization, machine learning, RAG, optimization, and web deployment. The gap addressed by GeoVision is the integration of these pieces into one inspectable planning workflow. The contribution is not merely a model or a dashboard; it is the combination of parcel selection, environmental interpretation, zoning assistance, optimization, assignment explanation, saved plan persistence, and planner-ready reporting.
+
+\section{Conclusion}
+
+The literature supports GeoVision's architecture: GIS provides the spatial foundation, machine learning and rules support risk interpretation, RAG supports regulatory lookup, NSGA-II supports alternative plan generation, and web deployment makes the system accessible. The next chapter defines the project vision and scope based on these foundations.

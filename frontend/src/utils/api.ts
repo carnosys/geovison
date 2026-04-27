@@ -9,6 +9,8 @@ import {
   SpatialOptimizationResponse,
   ExplainSpatialAssignmentRequest,
   SpatialAssignmentExplanation,
+  NearbyParcelsRequest,
+  NearbyParcelsResponse,
   SavedMapCreatePayload,
   SavedMapListResponse,
   SavedMapResponse,
@@ -280,6 +282,13 @@ class ApiClient {
     payload: ExplainSpatialAssignmentRequest
   ): Promise<SpatialAssignmentExplanation> {
     return this.request<SpatialAssignmentExplanation>('/spatial/explain-assignment', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async nearbyParcels(payload: NearbyParcelsRequest): Promise<NearbyParcelsResponse> {
+    return this.request<NearbyParcelsResponse>('/spatial/nearby-parcels', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

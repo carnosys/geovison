@@ -1,0 +1,101 @@
+\chapter{Deployment and Configuration}
+
+This chapter explains how GeoVision is configured and deployed. The current repository contains Dockerfiles for frontend and backend, Docker Compose services for frontend, backend, migration, PostgreSQL, and Redis, and environment variables for application behavior.
+
+\section{Local Development}
+
+A typical local development setup runs the backend with Uvicorn and the frontend with Vite. The backend listens on port 8000 or 8001 depending on the chosen command or Compose mapping. The frontend may run on a Vite development port such as 5173 or through an nginx production container mapped to port 3001.
+
+\section{Docker Compose Deployment}
+
+The Compose configuration contains the services shown in Table~\ref{tab:compose-services}.
+
+\begin{table}[H]
+\centering
+\caption{Docker Compose services}
+\label{tab:compose-services}
+\begin{tabularx}{\textwidth}{L{3.2cm}Y}
+\toprule
+\textbf{Service} & \textbf{Responsibility} \\
+\midrule
+frontend & Builds the Vite frontend and serves it through nginx. The host port is mapped to 3001 in the current Compose file. \\
+backend & Runs the FastAPI API service, connects to PostgreSQL and Redis, and exposes backend routes. \\
+migrate & Runs Alembic migrations before the backend starts. \\
+postgres & Provides the PostgreSQL database with persistent volume storage. \\
+redis & Provides Redis cache and job-state storage with persistent volume storage. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Environment Variables}
+
+\begin{longtable}{L{4.2cm}L{7.2cm}L{2.5cm}}
+\caption{Important backend environment variables}\label{tab:env-vars}\\
+\toprule
+\textbf{Variable} & \textbf{Purpose} & \textbf{Default / Notes} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Variable} & \textbf{Purpose} & \textbf{Default / Notes} \\
+\midrule
+\endhead
+\code{ENVIRONMENT} & Selects development or production behavior. & development \\
+\code{DATABASE\_URL} & Full PostgreSQL connection string. & Built from components if omitted. \\
+\code{POSTGRES\_HOST} & PostgreSQL host. & localhost \\
+\code{POSTGRES\_PORT} & PostgreSQL port. & 5432 \\
+\code{POSTGRES\_DB} & Database name. & geovision \\
+\code{POSTGRES\_USER} & Database user. & postgres \\
+\code{POSTGRES\_PASSWORD} & Database password. & postgres \\
+\code{REDIS\_URL} & Full Redis connection string. & Built from Redis components. \\
+\code{REDIS\_HOST} & Redis host. & localhost \\
+\code{REDIS\_PORT} & Redis port. & 6379 \\
+\code{REDIS\_DB} & Redis database number. & 0 \\
+\code{REDIS\_KEY\_PREFIX} & Prefix for Redis keys. & geovision \\
+\code{CORS\_ORIGINS} & Allowed frontend origins. & Localhost ports list. \\
+\code{GEOVISION\_API\_KEY} & Optional API-key guard for non-public routes. & Optional \\
+\code{JWT\_SECRET\_KEY} & Secret used to sign JWT tokens. & Required in production. \\
+\code{JWT\_ALGORITHM} & JWT signing algorithm. & HS256 \\
+\code{JWT\_ACCESS\_TOKEN\_EXPIRE\_MINUTES} & Access token expiry in minutes. & 1440 \\
+\code{RAG\_PERSIST\_DIR} & Directory for persisted RAG vector store. & Optional \\
+\code{RAG\_INGEST\_ON\_STARTUP} & Whether to ingest zoning documents on startup. & false \\
+\code{SPATIAL\_OPTIMIZE\_CACHE\_TTL\_SECONDS} & Redis cache TTL for spatial optimization. & 900 \\
+\bottomrule
+\end{longtable}
+
+\section{Frontend Configuration}
+
+The frontend uses \code{VITE\_API\_URL} to determine the backend URL. The API client also builds fallback candidates for local development and production. This reduces breakage when the frontend is served from a different port than the Vite development server.
+
+\section{Database Migration Process}
+
+The backend database is managed through Alembic. In Docker Compose, the \code{migrate} service runs before the backend starts. In manual development, the same operation can be performed from the backend directory using:
+
+\begin{lstlisting}[style=geocode]
+alembic upgrade head
+\end{lstlisting}
+
+This creates or updates the \code{users} and \code{saved\_maps} tables. The saved maps table depends on the users table through a foreign key with cascade deletion.
+
+\section{Running the System with Compose}
+
+A typical full-system run uses:
+
+\begin{lstlisting}[style=geocode]
+docker compose up --build
+\end{lstlisting}
+
+The frontend is then available through the configured host port, while the backend is available through the mapped backend port. PostgreSQL and Redis are available inside the Docker network by their service names.
+
+\section{Operational Notes}
+
+\begin{itemize}
+  \item In containers, the backend connects to \code{postgres} and \code{redis} service hostnames, not \code{localhost}.
+  \item In local development outside Compose, \code{localhost} can be used if PostgreSQL and Redis are running on the host.
+  \item CORS origins must match the actual browser origin, especially when moving from Vite development to nginx container serving.
+  \item In production, \code{JWT\_SECRET\_KEY} must be changed from the sample value.
+  \item Redis is optional for correctness of core flows, but useful for performance and background job persistence.
+\end{itemize}
+
+\section{Conclusion}
+
+The deployment design supports both local development and containerized demonstration. PostgreSQL, Redis, migrations, environment variables, and frontend base URL configuration make the project easier to run and explain during evaluation.

@@ -1,0 +1,121 @@
+\chapter{Validation and Testing}
+
+This chapter describes how GeoVision was validated. The uploaded backend repository contains endpoint tests, unit tests, configuration tests, migration tests, cache tests, RAG tests, optimizer tests, risk explainer tests, and saved maps tests. The validation strategy combines automated testing with workflow-based manual inspection.
+
+\section{Testing Strategy}
+
+The project uses pytest for backend validation. The test suite covers service logic and API behavior. Frontend validation is primarily workflow-driven in the current repository, with manual checks for navigation, map interaction, optimization, saved maps, and report export.
+
+\section{Automated Backend Test Coverage}
+
+The backend test suite includes more than one hundred test functions across endpoint, unit, configuration, database, cache, RAG, optimizer, and explainer tests. Table~\ref{tab:test-coverage} summarizes the main areas.
+
+\begin{longtable}{L{4.0cm}L{7.6cm}L{2.8cm}}
+\caption{Backend test coverage summary}\label{tab:test-coverage}\\
+\toprule
+\textbf{Area} & \textbf{Examples of Verified Behavior} & \textbf{Test Type} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Area} & \textbf{Examples of Verified Behavior} & \textbf{Test Type} \\
+\midrule
+\endhead
+Authentication endpoints & Register returns token, login validates credentials, \apipath{/auth/me} requires bearer token, logout returns success message. & Endpoint \\
+System and suitability & Health aliases work, suitability endpoint returns GeoJSON with scores, invalid parcel requests are rejected. & Endpoint \\
+Spatial endpoints & Geometry generation works, optimizer returns plan payload, invalid adjacency predicate is rejected, interactive mode caps settings. & Endpoint \\
+Assignment explainer & Green assignment with high risk, low-risk built use, high-risk built warning, best-use mismatch warning, XGBoost risk fallback. & Unit \\
+Risk explainer & No-hazard score, active hazard scoring, contribution sorting, counterfactual delta, unknown changes ignored. & Unit \\
+Zoning RAG service & Query construction, zone categorization, retrieval filtering, fallback answer, chat session memory, history trimming, session expiry. & Unit \\
+Orchestrator steps & Environment stage, zoning stage, merge stage, spatial stage, fallback behavior, error propagation. & Unit \\
+Saved maps endpoints & Create, list, get, patch, delete, user auth requirement, missing saved map handling. & Endpoint \\
+Configuration & Database and Redis URL construction, environment variable precedence, CORS defaults. & Unit \\
+Database and migrations & Alembic upgrade call, users table migration, saved maps table migration path. & Unit \\
+Spatial cache & Target mix normalization, stable cache keys, setting-sensitive cache keys. & Unit \\
+\bottomrule
+\end{longtable}
+
+\section{Manual Workflow Validation}
+
+Manual validation should be performed for complete user flows because the frontend combines maps, state, backend calls, and browser-generated output. Recommended validation scenarios are shown in Table~\ref{tab:manual-validation}.
+
+\begin{table}[H]
+\centering
+\caption{Manual validation scenarios}
+\label{tab:manual-validation}
+\begin{tabularx}{\textwidth}{L{3.6cm}Y}
+\toprule
+\textbf{Scenario} & \textbf{Expected Result} \\
+\midrule
+Register and login & User receives token and enters protected dashboard. \\
+Open Workbench & Summary cards show loaded/selected parcel state and next actions. \\
+Select parcels on map & Selected IDs and primary parcel update across Workbench, Environmental Agent, and Layers. \\
+Apply scenario preset & Mix targets and optimization settings update; toast confirms preset. \\
+Run optimization & Backend returns candidate plans; Plan Gallery opens with generated alternatives. \\
+Explain assignment & Parcel-level explanation differs based on risk, assigned use, suitability, and hazards. \\
+Save generated map & Saved map appears in saved plans panel and persists in PostgreSQL. \\
+Open saved map & Saved parcels and plans are restored without rerunning optimization. \\
+Ask zoning question & Chat answer uses selected parcel context or shows clear fallback if RAG is unavailable. \\
+Use copilot & SSE stream updates message and timeline progressively. \\
+Export planner PDF & PDF includes map capture when possible, tables, explanations, conflicts, warnings, and objective appendix. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Traceability Matrix}
+
+\begin{longtable}{L{2.0cm}L{5.0cm}L{6.0cm}}
+\caption{Requirement traceability matrix}\label{tab:traceability}\\
+\toprule
+\textbf{Requirement} & \textbf{Implementation Evidence} & \textbf{Validation Evidence} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Requirement} & \textbf{Implementation Evidence} & \textbf{Validation Evidence} \\
+\midrule
+\endhead
+FR1 & \file{routers/auth.py}, \file{services/auth\_service.py}, \file{AuthContext.tsx}. & Auth endpoint tests and protected route manual testing. \\
+FR2 & \file{WorkbenchPage.tsx}, workbench cards, workspace context. & Manual dashboard inspection. \\
+FR3 & \file{ParcelMap.tsx}, \file{DeckGLMap.tsx}, \file{PlannerWorkspaceContext.tsx}. & Map selection manual testing. \\
+FR4 & \file{SpatialPlannerSidebar.tsx}, settings context. & Scenario preset manual test. \\
+FR5 & \apipath{/spatial/optimize}, spatial optimizer modules. & Spatial endpoint and optimizer tests. \\
+FR6 & \apipath{/spatial/explain-assignment}, assignment explainer service. & Assignment explainer unit and endpoint tests. \\
+FR7 & \apipath{/rag/zoning/ask}, \file{ZoningChatPanel.tsx}, RAG service. & RAG unit and endpoint tests. \\
+FR8 & \apipath{/copilot/query}, copilot hook and page. & Copilot endpoint test and manual stream test. \\
+FR9 & \apipath{/saved-maps}, saved map service, saved map schemas. & Saved map endpoint tests. \\
+FR10 & \file{PlanGalleryPage.tsx}, \file{planReport.ts}, jsPDF report generation. & Manual PDF export test. \\
+FR11 & \file{docker-compose.yml}, Dockerfiles, Alembic migrations. & Migration tests and container run verification. \\
+\bottomrule
+\end{longtable}
+
+\section{Performance Considerations}
+
+Performance validation focuses on interactive planning response. The most expensive operations are spatial optimization and adjacency inference. The implementation addresses this through:
+
+\begin{itemize}
+  \item frontend smart scaling for large selections;
+  \item backend population and generation caps in interactive mode;
+  \item automatic adjacency disabling for very large selections;
+  \item a maximum work-unit check based on parcel count, population size, and generations;
+  \item optional Redis cache for repeated optimization requests;
+  \item debug timeline output for diagnosing expensive stages.
+\end{itemize}
+
+\section{Security Validation}
+
+Security validation checks that protected saved-map routes require authentication, JWT tokens are validated for current-user access, password storage uses hashing, and production mode rejects missing JWT secrets. CORS origins are configurable and include local development defaults.
+
+\section{Known Testing Gaps}
+
+The current test suite is strongest on backend logic and endpoints. Remaining validation gaps include:
+
+\begin{itemize}
+  \item automated frontend component tests for Workbench, Plan Gallery, and ZoningChatPanel;
+  \item end-to-end browser tests for login, selection, optimization, saving, reopening, and PDF export;
+  \item load tests for very large parcel selections;
+  \item visual regression tests for map and report layout;
+  \item production security tests such as token expiry and API-key enforcement under real deployment.
+\end{itemize}
+
+\section{Conclusion}
+
+The validation evidence supports the main implementation claims. Backend behavior is covered through automated tests, while frontend map and report flows require manual and future end-to-end testing. The project is suitable for FYP demonstration, with clear areas for production hardening.
