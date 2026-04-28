@@ -26,11 +26,8 @@ import {
   ReferenceMapLayerVisibility,
   SpatialOverlayLayerKey,
   SpatialOverlayVisibility,
-<<<<<<< HEAD
-=======
   CurrentStatePlanningMetrics,
   SpatialOptimizationPlan,
->>>>>>> 69c97424d721a9737b8c07a2f84a455eeb106706
   ViewType,
 } from '../../types';
 import { toast } from 'sonner';

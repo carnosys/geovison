@@ -976,9 +976,6 @@ def spatial_generate(request: SpatialGenerateRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=500, detail="Internal server error while generating spatial output.")
 
 
-<<<<<<< HEAD
-@app.post("/api/spatial/optimize", tags=["spatial"])
-=======
 @app.post("/spatial/nearby-parcels", tags=["spatial"])
 @app.post("/api/spatial/nearby-parcels", tags=["spatial"], include_in_schema=False)
 def spatial_nearby_parcels(body: NearbyParcelsRequest) -> Dict[str, Any]:
@@ -1015,7 +1012,6 @@ def spatial_nearby_parcels(body: NearbyParcelsRequest) -> Dict[str, Any]:
 
 @app.post("/spatial/optimize", tags=["spatial"])
 @app.post("/api/spatial/optimize", tags=["spatial"], include_in_schema=False)
->>>>>>> 69c97424d721a9737b8c07a2f84a455eeb106706
 @limiter.limit("10/minute")
 def spatial_optimize(request: Request, body: SpatialOptimizeRequest) -> Dict[str, Any]:
     """
