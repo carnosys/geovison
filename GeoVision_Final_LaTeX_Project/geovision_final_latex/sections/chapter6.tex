@@ -40,7 +40,18 @@ This structure prevents each page from maintaining isolated copies of the planni
 
 \section{Backend Architecture}
 
-The backend is centered on \file{backend/main.py}, which creates the FastAPI application, registers middleware, mounts routers, defines direct endpoints, and initializes selected services. Figure~\ref{fig:backend-components} summarizes the backend boundaries.
+The backend is centered on \file{backend/main.py}, which creates the FastAPI application, registers middleware, mounts routers, defines direct endpoints, and initializes selected services.
+
+Figure~\ref{fig:component-initial} presents the initial UML component diagram, showing the envisioned layering across Frontend, Backend API, AI Engine, Specialist Agents, and Databases.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{component_diagram_fyp_1}
+  \caption{GeoVision component diagram — initial design iteration}
+  \label{fig:component-initial}
+\end{figure}
+
+Figure~\ref{fig:backend-components} shows the refined backend component boundaries as implemented.
 
 \input{diagrams/backend_components}
 
@@ -48,7 +59,18 @@ The backend design separates request handling from service logic. Authentication
 
 \section{Database Design}
 
-The database currently contains two main application tables: \code{users} and \code{saved\_maps}. The users table supports authentication. The saved maps table stores complete optimization artifacts, including input parcels and optimization results as JSONB. Figure~\ref{fig:database-erd} shows the relationship.
+The database currently contains two main application tables: \code{users} and \code{saved\_maps}. The users table supports authentication. The saved maps table stores complete optimization artifacts, including input parcels and optimization results as JSONB.
+
+Figure~\ref{fig:erd-initial} shows the initial entity-relationship diagram produced during requirements analysis, which envisioned a richer schema including Projects, Datasets, Layouts, Hazard Layers, Compliance Reports, and Simulation Results.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{erd_fyp_1}
+  \caption{GeoVision entity-relationship diagram — initial design iteration}
+  \label{fig:erd-initial}
+\end{figure}
+
+The implemented schema is intentionally narrower, as JSONB storage for optimization artifacts removes the need for normalized layout and simulation tables. Figure~\ref{fig:database-erd} shows the current implemented schema.
 
 \input{diagrams/database_erd}
 
