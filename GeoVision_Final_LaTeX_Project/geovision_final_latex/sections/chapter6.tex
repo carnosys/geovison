@@ -5,7 +5,18 @@ This chapter presents the system design of GeoVision using editable LaTeX/TikZ d
 
 \section{High-Level Architecture}
 
-GeoVision follows a client-server architecture with a React frontend, FastAPI backend, PostgreSQL database, Redis service, document retrieval store, and static GeoJSON assets. Figure~\ref{fig:system-architecture} summarizes the overall structure.
+GeoVision follows a client-server architecture with a React frontend, FastAPI backend, PostgreSQL database, Redis service, document retrieval store, and static GeoJSON assets.
+
+Figure~\ref{fig:arch-initial} shows the initial architecture concept produced at the start of the project, capturing the envisioned data sources, cloud components, and agent interactions before the final design was settled.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{architecture_diagram_fyp_1}
+  \caption{GeoVision high-level architecture — initial design iteration}
+  \label{fig:arch-initial}
+\end{figure}
+
+Figure~\ref{fig:system-architecture} refines this into the current implementation structure.
 
 \input{diagrams/system_architecture}
 

@@ -102,6 +102,15 @@ Traceability & Requirements should map to endpoints, pages, services, or tests. 
 
 \section{Use Cases}
 
+Figure~\ref{fig:usecase-diagram} presents the overall use case diagram for GeoVision, showing the primary actors and the system interactions available to each.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{usecase_diagram_fyp_1}
+  \caption{GeoVision use case diagram — initial design iteration}
+  \label{fig:usecase-diagram}
+\end{figure}
+
 \subsection{UC1: Authenticate and Enter Dashboard}
 
 \textbf{Actor:} User.\newline
@@ -146,7 +155,16 @@ Traceability & Requirements should map to endpoints, pages, services, or tests. 
 
 \section{System Sequences}
 
-The most important runtime sequences are shown later as diagrams in Chapter~\ref{chap:design}. The textual summaries are:
+Figure~\ref{fig:sequence-diagram} shows the primary system sequence for a layout generation request, illustrating the interaction between the Urban Planner, React frontend, FastAPI backend, Orchestrator, and AI Agents.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{sequence_diagram_fyp_1}
+  \caption{System sequence diagram — initial design iteration}
+  \label{fig:sequence-diagram}
+\end{figure}
+
+The most important runtime sequences are also summarised textually below:
 
 \begin{itemize}
   \item \textbf{Optimization:} selected parcels $\rightarrow$ optimization payload $\rightarrow$ backend NSGA-II $\rightarrow$ plans $\rightarrow$ Plan Gallery.
