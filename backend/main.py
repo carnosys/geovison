@@ -638,9 +638,9 @@ class ExplainAssignmentRequest(BaseModel):
     )
 
 
+@app.get("/health", tags=["system"])
 @app.get("/api/health", tags=["system"])
 def health_check() -> dict:
-    """Simple health check endpoint."""
     return {"status": "ok"}
 
 

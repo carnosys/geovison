@@ -354,10 +354,10 @@ No. & Source & Area & Main Contribution & Relevance to GeoVision \\
 \midrule
 \endhead
 1 & Mai et al. (2025) \cite{mai2025geoai} & GeoAI / domain & Reviews next-generation GeoAI and the shift toward interpretable spatial decision support. & Supports the need for explainable, parcel-level AI recommendations in GeoVision. \\
-2 & Deb et al. (2002) \cite{deb2002nsga} & Multi-objective optimization & Defines NSGA-II, the fast elitist evolutionary algorithm for Pareto-optimal multi-objective search. & Algorithmic foundation for GeoVision's diverse candidate plan generation. \\
+2 & Butler et al. (2016) \cite{geojson2016} & Technical standard & Defines RFC 7946 GeoJSON, the web-friendly standard for geographic feature exchange. & Basis for GeoVision's parcel loading, optimization payload, and frontend map rendering. \\
 3 & Lewis et al. (2020) \cite{lewis2020rag} & RAG / ML & Introduces retrieval-augmented generation combining dense retrieval with sequence-to-sequence generation. & Foundation for GeoVision's zoning question-answering module. \\
-4 & Luan et al. (2024) \cite{luan2024landuse} & Land-use optimization & Integrates NSGA-II with spatial land-use simulation for ecological and economic multi-objective planning. & Directly related to GeoVision's multi-objective land-use plan generation workflow. \\
-5 & Butler et al. (2016) \cite{geojson2016} & Technical standard & Defines RFC 7946 GeoJSON, the web-friendly standard for geographic feature exchange. & Basis for GeoVision's parcel loading, optimization payload, and frontend map rendering. \\
+4 & Deb et al. (2002) \cite{deb2002nsga} & Multi-objective optimization & Defines NSGA-II, the fast elitist evolutionary algorithm for Pareto-optimal multi-objective search. & Algorithmic foundation for GeoVision's diverse candidate plan generation. \\
+5 & Luan et al. (2024) \cite{luan2024landuse} & Land-use optimization & Integrates NSGA-II with spatial land-use simulation for ecological and economic multi-objective planning. & Directly related to GeoVision's multi-objective land-use plan generation workflow. \\
 \bottomrule
 \end{longtable}}
 
@@ -1221,25 +1221,25 @@ G.~Mai, Y.~Hu, S.~Gao, R.~Cao, V.~Herfort, Y.~Xu, and A.~Zipf,
 ``Towards the next generation of Geospatial Artificial Intelligence,''
 \textit{International Journal of Geographical Information Science}, 2025.
 
-\bibitem{deb2002nsga}
-K.~Deb, A.~Pratap, S.~Agarwal, and T.~Meyarivan,
-``A fast and elitist multiobjective genetic algorithm: NSGA-II,''
-\textit{IEEE Transactions on Evolutionary Computation}, vol.~6, no.~2, pp.~182--197, 2002.
+\bibitem{geojson2016}
+H.~Butler, M.~Daly, A.~Doyle, S.~Gillies, S.~Hagen, and T.~Schaub,
+``The GeoJSON Format,''
+IETF RFC~7946, August 2016.
 
 \bibitem{lewis2020rag}
 P.~Lewis, E.~Perez, A.~Piktus, F.~Petroni, V.~Karpukhin, N.~Goyal, H.~K\"{u}ttler, M.~Lewis, W.~Yih, T.~Rockt\"{a}schel, S.~Riedel, and D.~Kiela,
 ``Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks,''
 in \textit{Advances in Neural Information Processing Systems (NeurIPS)}, vol.~33, 2020.
 
+\bibitem{deb2002nsga}
+K.~Deb, A.~Pratap, S.~Agarwal, and T.~Meyarivan,
+``A fast and elitist multiobjective genetic algorithm: NSGA-II,''
+\textit{IEEE Transactions on Evolutionary Computation}, vol.~6, no.~2, pp.~182--197, 2002.
+
 \bibitem{luan2024landuse}
 C.~Luan, Y.~Liu, Z.~Li, Y.~Liang, and Y.~Liu,
 ``Multi-objective land use optimization based on integrated NSGA-II--PLUS model: Comprehensive consideration of economic development and ecosystem services value enhancement,''
 \textit{Journal of Cleaner Production}, vol.~434, 2024.
-
-\bibitem{geojson2016}
-H.~Butler, M.~Daly, A.~Doyle, S.~Gillies, S.~Hagen, and T.~Schaub,
-``The GeoJSON Format,''
-IETF RFC~7946, August 2016.
 
 \end{thebibliography}
 

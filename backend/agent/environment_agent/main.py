@@ -303,6 +303,8 @@ def run_pipeline(args: argparse.Namespace):
         "Pipeline complete. RMSE=%.2f  R2=%.3f  |  Total wall time: %.1fs",
         metrics["rmse"], metrics["r2"], time.perf_counter() - t_total,
     )
+    
+    
 
 
 def build_arg_parser():

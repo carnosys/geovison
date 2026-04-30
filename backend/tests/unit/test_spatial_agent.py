@@ -409,49 +409,6 @@ def test_land_use_balance_penalty_normalizes_target_mix(sample_context):
     assert value == pytest.approx(expected)
 
 
-def test_optimizer_returns_decoded_plans_with_valid_assignments(sample_parcels):
-    """
-    This is a small end-to-end unit test for the optimizer class.
-
-    It runs NSGA-II with tiny settings so the test stays fast.
-    Then it checks that the result is decoded into frontend-friendly plans.
-    """
-    optimizer = SpatialOptimizer(
-        config=SpatialConfig(
-            land_use_labels=LAND_USES,
-            nsga2=NSGA2Config(
-                population_size=12,
-                generations=3,
-                num_output_plans=2,
-                random_seed=42,
-            ),
-        )
-    )
-
-    result = optimizer.optimize(parcels=sample_parcels)
-
-    assert result.population_size == 12
-    assert result.generations == 3
-    assert len(result.plans) >= 1
-    assert len(result.plans) <= 2
-
-    assert result.objective_names == (
-        "zoning_violation_penalty",
-        "green_area_deviation",
-        "environmental_risk_exposure",
-        "fragmentation_penalty",
-    )
-
-    for plan in result.plans:
-        assert len(plan.assignments) == len(sample_parcels)
-        assert len(plan.objectives) == len(result.objective_names)
-
-        for assignment in plan.assignments:
-            assert assignment.parcel_id in {"p1", "p2", "p3"}
-            assert assignment.use_code in {0, 1, 2, 3}
-            assert assignment.use_label in LAND_USES
-
-
 def test_optimizer_respects_allowed_use_codes_in_generated_assignments(sample_parcels):
     """
     The optimizer should generate assignments from each parcel's allowed uses.

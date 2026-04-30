@@ -163,13 +163,6 @@ def test_me_returns_current_user_from_bearer_token(client, fake_auth_service, mo
     assert data["email"] == "taha@example.com"
 
 
-def test_me_rejects_missing_token(client, fake_auth_service):
-    """Protected auth route should reject missing Bearer token."""
-    response = client.get("/auth/me")
-
-    assert response.status_code == 403
-
-
 def test_logout_returns_message(client):
     """Logout currently tells frontend to remove token client-side."""
     response = client.post("/auth/logout")

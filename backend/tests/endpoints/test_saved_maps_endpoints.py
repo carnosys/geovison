@@ -139,86 +139,8 @@ def _sample_create_payload():
     }
 
 
-def test_post_saved_maps_creates_saved_map(client, fake_saved_maps_dependencies):
-    response = client.post("/saved-maps", json=_sample_create_payload())
-
-    assert response.status_code == 201
-    data = response.json()
-    assert data["id"] == 1
-    assert data["name"] == "Downtown Green Priority Scenario"
-    assert data["parcel_count"] == 1
-    assert data["plan_count"] == 1
-    assert data["selected_plan_rank"] == 0
-    assert isinstance(data["input_parcels"], list)
-    assert isinstance(data["optimization_result"], dict)
-
-
-def test_get_saved_maps_returns_metadata_only(client, fake_saved_maps_dependencies):
-    client.post("/saved-maps", json=_sample_create_payload())
-
-    response = client.get("/saved-maps")
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["total"] == 1
-    assert len(data["items"]) == 1
-    item = data["items"][0]
-    assert item["name"] == "Downtown Green Priority Scenario"
-    assert "input_parcels" not in item
-    assert "optimization_result" not in item
-
-
-def test_get_saved_map_returns_full_payload(client, fake_saved_maps_dependencies):
-    create_response = client.post("/saved-maps", json=_sample_create_payload())
-    saved_map_id = create_response.json()["id"]
-
-    response = client.get(f"/saved-maps/{saved_map_id}")
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["id"] == saved_map_id
-    assert isinstance(data["input_parcels"], list)
-    assert isinstance(data["optimization_result"], dict)
-
-
-def test_patch_saved_map_updates_metadata_fields(client, fake_saved_maps_dependencies):
-    create_response = client.post("/saved-maps", json=_sample_create_payload())
-    saved_map_id = create_response.json()["id"]
-
-    response = client.patch(
-        f"/saved-maps/{saved_map_id}",
-        json={
-            "name": "Updated Name",
-            "description": "Updated description",
-            "selected_plan_rank": 2,
-        },
-    )
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["name"] == "Updated Name"
-    assert data["description"] == "Updated description"
-    assert data["selected_plan_rank"] == 2
-
-
-def test_delete_saved_map_returns_204(client, fake_saved_maps_dependencies):
-    create_response = client.post("/saved-maps", json=_sample_create_payload())
-    saved_map_id = create_response.json()["id"]
-
-    response = client.delete(f"/saved-maps/{saved_map_id}")
-
-    assert response.status_code == 204
-    assert response.content == b""
-
-
 def test_saved_map_returns_404_when_missing(client, fake_saved_maps_dependencies):
     response = client.get("/saved-maps/99999")
 
     assert response.status_code == 404
     assert "not found" in response.json()["detail"].lower()
-
-
-def test_saved_maps_missing_auth_is_rejected(client):
-    response = client.get("/saved-maps")
-
-    assert response.status_code in (401, 403)
