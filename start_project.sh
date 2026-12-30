@@ -1,14 +1,13 @@
 #!/bin/bash
 
-# GeoVision Project Startup Script
-# Starts both backend (FastAPI) and frontend (Vite) servers
+# Start the local FastAPI and Vite development servers.
 
 set -e
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$PROJECT_DIR/backend"
 FRONTEND_DIR="$PROJECT_DIR/frontend"
-VENV_PYTHON="$PROJECT_DIR/.venv_new/bin/python3"
+VENV_PYTHON="$BACKEND_DIR/.venv/bin/python"
 BACKEND_LOG="/tmp/geovision_backend.log"
 FRONTEND_LOG="/tmp/geovision_frontend.log"
 BACKEND_PORT=8000
@@ -26,40 +25,18 @@ echo -e "${BLUE}  GeoVision Project Startup Script${NC}"
 echo -e "${BLUE}=======================================${NC}"
 echo ""
 
-# Function to check if a port is in use
-check_port() {
-    local port=$1
-    if lsof -Pi :"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
-        return 0
-    else
-        return 1
-    fi
-}
-
-# Function to kill process on port
-kill_port() {
-    local port=$1
-    local pid
-    pid=$(lsof -Pi :"$port" -sTCP:LISTEN -t 2>/dev/null | head -1)
-    if [ -n "$pid" ]; then
-        echo -e "${YELLOW}Killing process on port $port (PID: $pid)${NC}"
-        kill -9 "$pid" 2>/dev/null || true
-        sleep 1
-    fi
-}
-
-# Cleanup function
+# Stop only the child processes started by this script.
 cleanup() {
     echo ""
     echo -e "${YELLOW}Shutting down servers...${NC}"
-    kill_port $BACKEND_PORT
-    kill_port $FRONTEND_PORT
+    [ -n "${BACKEND_PID:-}" ] && kill "$BACKEND_PID" 2>/dev/null || true
+    [ -n "${FRONTEND_PID:-}" ] && kill "$FRONTEND_PID" 2>/dev/null || true
     echo -e "${GREEN}Servers stopped.${NC}"
-    exit 0
 }
 
-# Set trap to cleanup on exit
-trap cleanup INT TERM EXIT
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Check if directories exist
 if [ ! -d "$BACKEND_DIR" ]; then
@@ -75,27 +52,24 @@ fi
 echo -e "${BLUE}Project Directory:${NC} $PROJECT_DIR"
 echo ""
 
-# Kill existing processes on ports
-if check_port $BACKEND_PORT; then
-    echo -e "${YELLOW}Port $BACKEND_PORT is in use. Stopping existing backend...${NC}"
-    kill_port $BACKEND_PORT
-fi
-
-if check_port $FRONTEND_PORT; then
-    echo -e "${YELLOW}Port $FRONTEND_PORT is in use. Stopping existing frontend...${NC}"
-    kill_port $FRONTEND_PORT
-fi
-
 # Start Backend
 echo ""
 echo -e "${BLUE}Starting Backend Server...${NC}"
 cd "$BACKEND_DIR"
 if [ ! -f "$VENV_PYTHON" ]; then
     echo -e "${RED}Virtual environment not found at $VENV_PYTHON${NC}"
-    echo -e "${YELLOW}Please run: python3 -m venv .venv_new && pip install -r requirements.txt${NC}"
+    echo -e "${YELLOW}Create it with: python3.12 -m venv backend/.venv && backend/.venv/bin/pip install -r backend/requirements.txt${NC}"
     exit 1
 fi
-nohup "$VENV_PYTHON" -m uvicorn main:app --reload --host 0.0.0.0 --port $BACKEND_PORT > "$BACKEND_LOG" 2>&1 &
+if ! command -v curl >/dev/null 2>&1; then
+    echo -e "${RED}curl is required for startup health checks.${NC}"
+    exit 1
+fi
+if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
+    echo -e "${RED}Frontend dependencies are missing. Run: cd frontend && npm ci${NC}"
+    exit 1
+fi
+"$VENV_PYTHON" -m uvicorn main:app --reload --host 127.0.0.1 --port "$BACKEND_PORT" > "$BACKEND_LOG" 2>&1 &
 BACKEND_PID=$!
 echo "Backend PID: $BACKEND_PID"
 
@@ -122,7 +96,7 @@ done
 echo ""
 echo -e "${BLUE}Starting Frontend Server...${NC}"
 cd "$FRONTEND_DIR"
-nohup npm run dev > "$FRONTEND_LOG" 2>&1 &
+./node_modules/.bin/vite --host 127.0.0.1 --port "$FRONTEND_PORT" --strictPort > "$FRONTEND_LOG" 2>&1 &
 FRONTEND_PID=$!
 echo "Frontend PID: $FRONTEND_PID"
 
